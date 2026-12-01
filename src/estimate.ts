@@ -8,6 +8,7 @@ import { normalizeUnit } from "./servingUnit";
 import { bufferMultiplier, resolveBuffer, type BufferSettings, type ResolvedBuffer } from "./kcalBuffer";
 import type { EstimateReference } from "./estimateGrounding";
 import type { ModelUsage } from "./modelPricing";
+import { modelRequestOptions } from "./modelRequest";
 
 function round1(value: number | null): number | null {
   return value === null ? null : Math.round(value * 10) / 10;
@@ -396,6 +397,7 @@ export async function estimateMeal(input: EstimateInput): Promise<EstimateResult
         // Room for eight figures per item and for the handful of items a
         // grounded entry can legitimately split into.
         max_tokens: 900,
+        ...modelRequestOptions(model),
         system: SYSTEM_PROMPT,
         messages: [{ role: "user", content: buildUserContent(input) }],
       });
@@ -409,6 +411,13 @@ export async function estimateMeal(input: EstimateInput): Promise<EstimateResult
         cacheReadTokens: message.usage.cache_read_input_tokens ?? 0,
         cacheWriteTokens: message.usage.cache_creation_input_tokens ?? 0,
       });
+
+      // A decline is the model's answer, not a blip: asking three more times
+      // gets the same answer at four times the cost.
+      if (message.stop_reason === "refusal") {
+        lastError = new Error("The model declined to estimate this entry");
+        break;
+      }
 
       const textBlock = message.content.find((block) => block.type === "text");
       if (!textBlock || textBlock.type !== "text") {

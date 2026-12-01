@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { config } from "./config";
 import { localDayLabel } from "./matchWeek";
 import { recordError } from "./errorLog";
+import { modelRequestOptions } from "./modelRequest";
 
 const client = new Anthropic({ apiKey: config.ANTHROPIC_API_KEY });
 
@@ -109,6 +110,7 @@ export async function generateWeekInsights(input: InsightsInput): Promise<WeekIn
     const message = await client.messages.create({
       model: config.ANTHROPIC_MODEL,
       max_tokens: 600,
+      ...modelRequestOptions(config.ANTHROPIC_MODEL),
       system: SYSTEM_PROMPT,
       messages: [{ role: "user", content: buildPrompt(input) }],
     });

@@ -34,6 +34,13 @@ describe("costMicros", () => {
     expect(write).toBe(Math.ceil(fresh * 1.25));
   });
 
+  it("prices Sonnet 5.5, the paid tiers' model, at its own rate rather than the fallback", () => {
+    // Unlisted models are charged at the dearest rate on the list, which would
+    // make every paid estimate count two and a half times against its ceiling.
+    expect(isPricedModel("claude-sonnet-5-5")).toBe(true);
+    expect(rateFor("claude-sonnet-5-5")).toEqual({ input: 2, output: 10 });
+  });
+
   it("rounds up, so a ceiling never under-counts", () => {
     // One token of input is a fraction of a micro; it must not cost nothing.
     expect(costMicros({ model: "claude-haiku-4-5", inputTokens: 1, outputTokens: 0 })).toBe(1);

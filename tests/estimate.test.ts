@@ -289,4 +289,34 @@ describe("estimateMeal, on how much was eaten", () => {
 
     expect((await estimateMeal({ text: "a third of a pizza" }))[0]).toMatchObject({ quantity: 0.33 });
   });
+
+  it("asks Sonnet 5.5 to answer without thinking, and sends other models the plain request", async () => {
+    // Sonnet 5.5 thinks unless told not to, and thinking counts against
+    // max_tokens. The free tier's Haiku 4.5 rejects an effort level, so the
+    // extra settings have to follow the model rather than the call.
+    const reply = { items: [{ label: "Toast", kcal: 90, protein: 3, carbs: 15, fat: 1 }] };
+    createMock.mockResolvedValueOnce(textResponse(reply)).mockResolvedValueOnce(textResponse(reply));
+
+    await estimateMeal({ text: "toast", model: "claude-sonnet-5-5" });
+    await estimateMeal({ text: "toast", model: "claude-haiku-4-5" });
+
+    const [sonnet, haiku] = createMock.mock.calls.map((call) => call[0]);
+    expect(sonnet).toMatchObject({
+      model: "claude-sonnet-5-5",
+      thinking: { type: "between_tools" },
+      output_config: { effort: "high" },
+    });
+    expect(haiku.model).toBe("claude-haiku-4-5");
+    expect(haiku).not.toHaveProperty("thinking");
+    expect(haiku).not.toHaveProperty("output_config");
+  });
+
+  it("gives up on a refusal straight away rather than paying to be refused four times", async () => {
+    createMock.mockResolvedValue({ content: [], stop_reason: "refusal", usage: { input_tokens: 10, output_tokens: 0 } });
+
+    const result = await estimateMeal({ text: "something" });
+
+    expect(createMock).toHaveBeenCalledTimes(1);
+    expect(result).toEqual([{ label: "something", kcal: null, proteinG: null, carbsG: null, fatG: null, ...NO_NUTRIENTS, ...ONE_OF_IT }]);
+  });
 });
