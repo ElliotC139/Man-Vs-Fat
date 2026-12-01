@@ -6,7 +6,12 @@ const envSchema = z.object({
   TIMEZONE: z.string().default("Europe/London"),
   DATABASE_URL: z.string(),
   ANTHROPIC_API_KEY: z.string().min(1, "ANTHROPIC_API_KEY is required"),
-  ANTHROPIC_MODEL: z.string().default("claude-sonnet-4-5-20250929"),
+  // What the paid tiers' estimates run on. Claude Sonnet 4.5 was retired on
+  // 30 November 2026, and every call to it has 404'd since; Sonnet 5.5 is its
+  // replacement, at the $2 / $10 per million tokens src/plans.ts was already
+  // priced against. A model that is retired stops answering on a set date,
+  // so check Anthropic's deprecations page before that date, not after.
+  ANTHROPIC_MODEL: z.string().default("claude-sonnet-5-5"),
   // What the free tier's estimates run on. Deliberately a cheaper model than
   // the paid tiers: the free tier is funded by ads, which bring in pennies a
   // month, so the model it runs on has to cost pennies a month. See

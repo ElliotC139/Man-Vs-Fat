@@ -16,6 +16,7 @@ import { config } from "./config";
 import { recordError } from "./errorLog";
 import { clampNutrients } from "./nutrients";
 import type { ModelUsage } from "./modelPricing";
+import { modelRequestOptions } from "./modelRequest";
 
 const client = new Anthropic({ apiKey: config.ANTHROPIC_API_KEY });
 
@@ -155,6 +156,7 @@ export async function estimateRecipeFromPhoto(
       const message = await client.messages.create({
         model,
         max_tokens: MAX_TOKENS,
+        ...modelRequestOptions(model),
         system: SYSTEM_PROMPT,
         messages: [
           {
@@ -181,6 +183,12 @@ export async function estimateRecipeFromPhoto(
         cacheReadTokens: message.usage.cache_read_input_tokens ?? 0,
         cacheWriteTokens: message.usage.cache_creation_input_tokens ?? 0,
       });
+
+      // Declined, not failed: retrying gets the same answer at the same cost.
+      if (message.stop_reason === "refusal") {
+        lastError = new Error("The model declined to read this photo");
+        break;
+      }
 
       const textBlock = message.content.find((block) => block.type === "text");
       if (!textBlock || textBlock.type !== "text") throw new Error("No text in model response");

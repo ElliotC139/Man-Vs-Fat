@@ -35,6 +35,7 @@ interface ModelRate {
  */
 const RATES: Record<string, ModelRate> = {
   "claude-opus-5": { input: 5, output: 25 },
+  "claude-sonnet-5-5": { input: 2, output: 10 },
   "claude-sonnet-5": { input: 2, output: 10 },
   "claude-sonnet-4-5-20250929": { input: 3, output: 15 },
   "claude-haiku-4-5": { input: 1, output: 5 },
