@@ -325,6 +325,32 @@ describe("using a diary", () => {
     expect((await call("log_food", { items: [{ food: "x", kcal: -5, guessed: false }] })).isError).toBe(true);
   });
 
+  it("exports the week as a PDF, with a link that opens and one that doesn't", async () => {
+    const { raw } = await client((await connect(alice)).access_token);
+    const { content } = (await raw.callTool({ name: "export_week_pdf", arguments: {} })) as any;
+    const about = JSON.parse(content[0].text);
+    const file = Buffer.from(content[1].resource.blob, "base64");
+    expect(file.subarray(0, 5).toString()).toBe("%PDF-");
+    expect(content[1].resource.mimeType).toBe("application/pdf");
+    expect(about.file_name).toMatch(/^QuicKcals-\d{4}-\d{2}-\d{2}\.pdf$/);
+    const res = await fetch(about.download_link);
+    expect(res.headers.get("content-type")).toContain("application/pdf");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(Buffer.from(await res.arrayBuffer()).equals(file)).toBe(true);
+    expect((await fetch(`${base}/mcp/report/guess`)).status).toBe(404);
+  });
+
+  it("lets a report link go after fifteen minutes, and never keeps too many", async () => {
+    const { heldReport, holdReport } = await import("../src/lib/reportLinks");
+    const pdf = Buffer.from("x");
+    const token = holdReport("a.pdf", pdf, 0);
+    expect(heldReport(token, 14 * 60_000)).toBeTruthy();
+    expect(heldReport(token, 15 * 60_000)).toBeNull();
+    const first = holdReport("b.pdf", pdf);
+    for (let i = 0; i < 40; i += 1) holdReport("c.pdf", pdf);
+    expect(heldReport(first)).toBeNull();
+  });
+
   it("never reaches anyone else's", async () => {
     const hers = await client((await connect(alice)).access_token);
     const his = await client((await connect(bob)).access_token);

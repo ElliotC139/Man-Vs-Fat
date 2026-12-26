@@ -3,7 +3,9 @@ import type { ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { prisma } from "./db";
 import { config } from "./config";
-import { ApiError, callOwnApi } from "./lib/callOwnApi";
+import { ApiError, callOwnApi, fetchOwnFile } from "./lib/callOwnApi";
+import { holdReport } from "./lib/reportLinks";
+import { resourceUrl } from "./oauth";
 import { bufferMultiplier, resolveBuffer } from "./kcalBuffer";
 import { localDayKey } from "./matchWeek";
 import { MEAL_TYPES } from "./mealType";
@@ -13,8 +15,9 @@ import { recordError } from "./errorLog";
  * What Claude can do with a diary.
  *
  * Claude works out the calories itself, in the conversation, where the person
- * can see and argue with them. So nothing here calls a model, costs an
- * estimate from anyone's allowance, or writes a figure that wasn't shown first.
+ * can see and argue with them. So logging here calls no model, costs nothing
+ * from anyone's allowance, and writes no figure that wasn't shown first. The
+ * one call made is the PDF's written review, once a week as in the app.
  */
 
 const INSTRUCTIONS = `QuicKcals is a food diary. This connection reads and writes one person's own diary.
@@ -25,6 +28,19 @@ Dates are the person's local days, YYYY-MM-DD. Leave the date out for today. Wei
 Report what the diary shows plainly. A day over target is a result, not a failure.`;
 
 const text = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }] });
+
+/** An answer that comes with a file, not only words. */
+class WithFile {
+  readonly result;
+  constructor(about: Record<string, unknown>, uri: string, file: Buffer) {
+    this.result = {
+      content: [
+        ...text(about).content,
+        { type: "resource" as const, resource: { uri, mimeType: "application/pdf", blob: file.toString("base64") } },
+      ],
+    };
+  }
+}
 const today = () => localDayKey(new Date(), config.TIMEZONE);
 
 const dateArg = z
@@ -78,7 +94,8 @@ export function buildMcpServer(userId: number): McpServer {
       server, name, about,
       async (args: z.infer<z.ZodObject<S>>) => {
         try {
-          return text(await work(args));
+          const answer = await work(args);
+          return answer instanceof WithFile ? answer.result : text(answer);
         } catch (error) {
           const known = error instanceof ApiError && error.status < 500;
           if (!known) void recordError(`connector ${name}`, error, userId);
@@ -138,6 +155,28 @@ export function buildMcpServer(userId: number): McpServer {
       }),
       exercise: w.exercises.map(exerciseRow),
     };
+  });
+
+  tool("export_week_pdf", {
+    title: "Export a week as a PDF",
+    description: "The weekly report as a PDF: the week at a glance, the written review and the full diary. "
+      + "Returns the file and a link to download it. The link works without signing in and lasts 15 minutes, so give it only to the person asking, and attach the file itself to anything read later, such as an email. "
+      + "A week that has only just ended is weeks_ago 1. It can take up to a minute.",
+    inputSchema: { weeks_ago: z.number().int().min(0).max(520).default(0).describe("0 is this week so far, 1 is the last full week") },
+    annotations: reads,
+  }, async ({ weeks_ago }) => {
+    // Longer than the rest: the first export of a week writes its review.
+    const [week, pdf] = await Promise.all([
+      api("GET", `/api/match-weeks/current?weeksAgo=${weeks_ago}`),
+      fetchOwnFile(userId, `/api/match-weeks/current/report.pdf?weeksAgo=${weeks_ago}`, 100_000),
+    ]);
+    const fileName = `QuicKcals-${localDayKey(new Date(week.startsAt), config.TIMEZONE)}.pdf`;
+    const link = `${resourceUrl()}/report/${holdReport(fileName, pdf)}`;
+    return new WithFile({
+      week: week.rangeLabel, file_name: fileName, download_link: link, link_lasts_minutes: 15,
+      kcal_total: week.totalKcal, days_logged: week.daysLogged, kcal_daily_average: week.dailyAverage,
+      ...(week.totalKcal === 0 ? { note: "Nothing was logged that week, so the report is mostly empty." } : {}),
+    }, link, pdf);
   });
 
   tool("get_progress", {
