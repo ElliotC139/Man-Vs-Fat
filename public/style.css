@@ -772,155 +772,6 @@ button.ghost:active {
   margin-top: 4px;
 }
 
-.week-net-summary {
-  margin-top: 8px;
-  font-size: 0.9rem;
-  font-weight: 600;
-  color: var(--muted);
-}
-.week-net-summary--under {
-  color: var(--pitch-dark);
-}
-.week-net-summary--over {
-  color: var(--danger);
-}
-
-.day-totals {
-  margin-top: 16px;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-/* Label, bar, figure — the same three columns on every row, so seven bars
-   share one baseline and can be compared at a glance. */
-.day-total-row {
-  display: grid;
-  grid-template-columns: 4.6rem minmax(0, 1fr) 5.2rem;
-  align-items: center;
-  column-gap: 12px;
-  padding: 7px 8px;
-  border-radius: 10px;
-  font-size: 0.86rem;
-}
-
-.day-total-row--today {
-  background: var(--action-soft);
-}
-
-.day-total-label {
-  color: var(--ink);
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.day-total-track {
-  position: relative;
-  height: 8px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-}
-.day-total-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: calc(var(--fill, 0) * 100%);
-  min-width: 8px;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--pitch-light), var(--action));
-  transform-origin: left center;
-  animation: day-bar-grow 0.6s var(--glide) both;
-}
-.day-total-fill--over {
-  background: linear-gradient(90deg, color-mix(in srgb, var(--floodlight) 70%, #fff), var(--floodlight));
-}
-/* What the day was measured against: burn, target or estimate. */
-.day-total-tick {
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  left: calc(var(--at, 0) * 100%);
-  width: 2px;
-  margin-left: -1px;
-  border-radius: 1px;
-  background: var(--ink);
-  opacity: 0.28;
-}
-.day-totals--still .day-total-fill {
-  animation: none;
-}
-@keyframes day-bar-grow {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
-}
-
-.day-total-kcal {
-  text-align: right;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.day-total-unit {
-  font-size: 0.78em;
-  font-weight: 500;
-  color: var(--muted);
-}
-
-/* Days still to come: there, so the week reads as a week, but stepped back
-   behind the ones that have been played. */
-.day-total-row--future .day-total-label {
-  color: var(--muted);
-  opacity: 0.7;
-  font-weight: 400;
-}
-.day-total-row--future .day-total-track {
-  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
-}
-
-.day-total-row--today .day-total-label,
-.day-total-row--today .day-total-kcal {
-  color: var(--action-ink);
-  font-weight: 700;
-}
-.day-total-row--today .day-total-track {
-  background: color-mix(in srgb, var(--action) 14%, transparent);
-}
-
-.day-total-meta {
-  grid-column: 2 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  margin-top: 4px;
-  font-size: 0.74rem;
-  color: var(--muted);
-}
-.day-total-whoop {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.day-total-whoop .icon {
-  width: 12px;
-  height: 12px;
-}
-.day-total-net {
-  font-weight: 600;
-  color: var(--muted);
-}
-.day-total-net--under {
-  color: var(--action-ink);
-}
-.day-total-net--over {
-  color: var(--danger);
-}
-.day-total-pending {
-  color: var(--amber);
-  font-weight: 600;
-}
-
 .muted {
   color: var(--muted);
   font-size: 0.9rem;
@@ -3633,11 +3484,6 @@ tr.has-tooltip:active {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.meal-actions {
-  display: flex;
-  gap: 5px;
-  flex-shrink: 0;
-}
 /* Four actions beside the name squeezed the meal's own figures into a column
    two words wide on a small phone — "435 kcal per portion" over four lines,
    with the ingredients truncated to nothing. Below the width where they both
@@ -3649,26 +3495,10 @@ tr.has-tooltip:active {
   .meal-info {
     flex: 1 0 100%;
   }
-  .meal-actions {
+  .meal-row .food-actions {
     width: 100%;
     justify-content: flex-end;
   }
-}
-.meal-actions button {
-  width: auto;
-  min-height: 32px;
-  padding: 4px 10px;
-  font-size: 0.85rem;
-  background: transparent;
-  background-image: none;
-  color: var(--muted);
-  border: 1px solid var(--hairline);
-  box-shadow: none;
-  transition: background 0.12s var(--ease), transform 0.2s var(--spring);
-}
-.meal-actions button:active {
-  background: var(--bg);
-  transform: scale(0.94);
 }
 
 /* Was scoped to the meal editor, so everywhere else in settings this was an
@@ -4557,108 +4387,6 @@ tr.has-tooltip:active {
   font-size: 0.78rem;
   line-height: 1.4;
   margin: 0 0 10px;
-}
-
-/* ── The form guide ──
-   The signature element. Everything else on this screen is deliberately
-   quieter so this can be the one thing you remember. */
-.form-guide {
-  margin: 0 0 18px;
-  padding: 0 0 16px;
-  border-bottom: 1px solid var(--hairline);
-}
-.form-guide-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 10px;
-}
-.form-guide-title {
-  font-family: var(--font-body);
-  font-size: 0.98rem;
-  font-weight: 700;
-  text-transform: none;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-}
-.form-guide-record {
-  font-size: 0.84rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-}
-.form-guide-record--good { color: var(--action-ink); }
-.form-guide-record--bad { color: var(--amber); }
-
-.form-guide-days {
-  display: grid;
-  /* Column count is set in JS from the day count — a match week touches 8
-     calendar days, opening and closing part-way through a Monday. */
-  grid-template-columns: repeat(8, 1fr);
-  gap: 6px;
-  /* Eight squares that divide up whatever width the card happens to have is
-     fine on a phone and absurd on a monitor: at 1180px each "day" became a
-     128px tile, which is a button, not a form guide. Capping the strip keeps
-     the squares the size they were designed at and lets the card grow around
-     them. */
-  max-width: 400px;
-}
-.form-day {
-  position: relative;
-  height: 38px;
-  border-radius: 11px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.8rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: transform 0.2s var(--spring), box-shadow 0.15s var(--ease);
-}
-.form-day:active { transform: scale(0.92); }
-.form-day.tooltip-active { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--action); }
-
-/* Under your burn: the win. Solid pitch green, the one place the brand
-   colour is allowed to be a fill rather than an accent. */
-.form-day--under {
-  background: var(--action);
-  color: #fff;
-}
-/* Over: the floodlight amber. Not red — going over on one day is a result,
-   not a failure, and the palette shouldn't shout about it. */
-.form-day--over {
-  background: var(--floodlight);
-  color: #4a3300;
-}
-/* Logged, but no burn data to judge it against yet. */
-.form-day--logged {
-  background: var(--action-soft-hover);
-  color: var(--action-ink);
-}
-/* Not yet played. */
-.form-day--none {
-  background: var(--surface-2);
-  color: var(--muted);
-}
-/* Today is marked under the day rather than round it, so its colour still
-   reads as the result and not as a frame. */
-.form-day--today::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -8px;
-  width: 4px;
-  height: 4px;
-  margin-left: -2px;
-  border-radius: 50%;
-  background: var(--ink);
-}
-.form-day-letter {
-  line-height: 1;
-}
-.form-guide-days {
-  padding-bottom: 8px;
 }
 
 /* ── Deficit streak ── */
@@ -5828,9 +5556,7 @@ tr.has-tooltip:active {
   /* A one-line summary that opens: full width reads as a strip across the
      top of the day, half width leaves the column beside it empty. */
   #what-now-card,
-  #entry-form,
-  #quick-add,
-  #food-search-card,
+  #log-launcher,
   #today-entries-section,
   #ad-today {
     grid-column: 1 / -1;
@@ -8338,32 +8064,18 @@ body.hide-entry-times .entry-time {
   color: var(--pitch-dark);
 }
 
-/* ── The week's summary on a desktop ───────────────────────────────────────
-   The day-by-day table ran the full width of the card, so "Mon 21 Sept" and
-   its 215 kcal were a thousand pixels apart with a hairline between them to
-   follow. It takes a column of its own at a width a table can be read at,
-   beside the form guide and the week's total — the verdict on the left, the
-   evidence on the right. */
+/* On a wide card the chart takes the right-hand side, beside the total. */
 @media (min-width: 1024px) {
   #app-shell .summary {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(320px, 440px);
+    grid-template-columns: minmax(260px, 1fr) minmax(0, 1.7fr);
     column-gap: 48px;
     align-content: start;
   }
-  #app-shell .summary > * {
-    grid-column: 1;
-  }
-  #app-shell .summary > .day-totals {
-    grid-column: 2;
-    grid-row: 1 / span 8;
-    align-self: start;
-    margin-top: 0;
-  }
-  #app-shell .summary .summary-actions {
-    justify-content: flex-start;
-    margin-top: 12px;
-  }
+  #app-shell .summary > * { grid-column: 1; }
+  #app-shell .summary > .week-chart { grid-column: 2; grid-row: 1 / span 6; margin-top: 0; }
+  #app-shell .summary > .week-chart .week-bar-plot { height: 190px; }
+  #app-shell .summary .summary-actions { justify-content: flex-start; margin-top: 12px; }
 }
 
 /* ── Titles and labels ─────────────────────────────────────────────────────
@@ -9516,4 +9228,497 @@ h2 .cell-icon {
 }
 .entry-edit-grid .entry-edit-field--half:has(.amount-row) {
   grid-column: span 4;
+}
+
+/* ── Logging, from anywhere ────────────────────────────────────────────────
+   The + sits beside the tab bar rather than in it: every other thing down
+   there takes you somewhere, and this one doesn't. Same height as the bar and
+   filled where the bar is a surface, so it is the one obvious action on
+   screen whichever tab you're on. */
+.log-fab {
+  position: fixed;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+.app .tab-bar .log-fab {
+  right: 0;
+  top: 0;
+  position: absolute;
+  width: 64px;
+  height: 64px;
+  min-height: 0;
+  margin: -1px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--action);
+  color: #fff;
+  box-shadow: var(--shadow-lg);
+  /* Outside the bar's own box, in the gap the bar leaves for it. */
+  transform: translateX(calc(100% + 8px));
+  transition: background 0.15s var(--ease), scale 0.25s var(--spring);
+}
+.app .tab-bar .log-fab:active { scale: 0.93; }
+@media (hover: hover) {
+  .app .tab-bar .log-fab:hover { background: var(--action-hover); }
+}
+.app .tab-bar .log-fab:focus-visible {
+  outline: 3px solid var(--action-ink);
+  outline-offset: 2px;
+}
+.log-fab .icon {
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.4;
+}
+.log-fab span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 1023px) {
+  .tab-bar {
+    right: 84px;
+    max-width: 440px;
+  }
+}
+@media (min-width: 548px) and (max-width: 1023px) {
+  /* The pair is centred, not the bar: shift by half of what the + adds. */
+  .tab-bar {
+    left: 0;
+    right: 72px;
+  }
+}
+@media (min-width: 1024px) {
+  .app .tab-bar .log-fab {
+    order: -1;
+    position: static;
+    transform: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    height: 44px;
+    margin: 0 0 12px;
+    border-radius: var(--radius-md);
+    box-shadow: none;
+    font: inherit;
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+  .rail-brand { order: -2; }
+  .log-fab span {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  .log-fab .icon { width: 19px; height: 19px; }
+}
+
+/* The box on Today. It looks like the field it opens. */
+.log-launcher.card { padding: 12px; }
+.log-launcher-row {
+  display: flex;
+  gap: 8px;
+}
+.log-launcher-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 50px;
+  padding: 0 16px;
+  border: 1px solid var(--field-border);
+  border-radius: 16px;
+  background: var(--field);
+  box-shadow: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 500;
+  text-align: left;
+}
+.log-launcher-text span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.log-launcher-tool {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  background: var(--action-soft);
+  box-shadow: none;
+  color: var(--action-ink);
+  cursor: pointer;
+}
+.log-launcher-tool[hidden] { display: none; }
+.log-launcher-tool .icon { width: 22px; height: 22px; }
+@media (hover: hover) {
+  .log-launcher-text:hover { background: var(--field); border-color: color-mix(in srgb, var(--action-ink) 45%, transparent); }
+  .log-launcher-tool:hover { background: var(--action-soft-hover); }
+}
+/* One line that scrolls: the names are whatever somebody typed, and wrapping
+   three of them pushed the diary down by a different amount every hour. */
+.log-launcher-usual {
+  display: flex;
+  gap: 6px;
+  margin: 10px -12px -2px;
+  padding: 0 12px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.log-launcher-usual::-webkit-scrollbar { display: none; }
+.log-launcher-usual[hidden] { display: none; }
+.log-usual {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  max-width: 200px;
+  min-height: 36px;
+  padding: 0 14px 0 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+.log-usual .icon { flex: none; width: 15px; height: 15px; color: var(--action-ink); }
+.log-usual-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) {
+  .log-usual:hover { background: var(--action-soft); }
+}
+
+/* The sheet. */
+.log-sheet .sheet-panel { gap: 16px; }
+.log-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.log-modes { margin: 0; }
+.log-form[hidden] { display: none; }
+.log-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.log-form > * { margin: 0 !important; }
+/* The ways in, as one row of equal tiles however many are switched on. They
+   were two rows in two shapes because they were added at different times. */
+#entry-form .photo-field:not([hidden]),
+#entry-form .capture-row { display: contents; }
+.log-form.log-form { display: flex; flex-flow: row wrap; }
+.log-form > :not(.photo-field, .capture-row) { flex: 1 0 100%; min-width: 0; }
+.log-form #text { order: -2; min-height: 84px; }
+.log-form .text-suggestions { order: -2; }
+#entry-form :is(.photo-label, .capture-btn):not([hidden]) {
+  order: -1;
+  flex: 1 1 0;
+  min-width: 46px;
+  min-height: 62px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: 0;
+  padding: 8px 2px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--action-soft);
+  box-shadow: none;
+  color: var(--action-ink);
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+#entry-form .capture-btn--listening:not([hidden]) { background: var(--action); color: #fff; }
+#entry-form :is(.photo-label, .capture-btn) .icon { width: 21px; height: 21px; color: inherit; }
+#entry-form .capture-row, #entry-form .photo-field { gap: 8px; }
+.log-form #photo-status { order: -1; }
+.log-sheet .quick-add {
+  padding: 4px 0 0;
+  background: none;
+  border-radius: 0;
+}
+.log-sheet .quick-add-header { margin-bottom: 8px; }
+.log-sheet .quick-add-hint { font-size: 0.8rem; margin: 8px 0 0; }
+.log-sheet .quick-add-log { margin-top: 12px; }
+.log-weight-field { position: relative; }
+.log-weight-field input {
+  height: 88px;
+  margin: 0;
+  padding: 0 64px;
+  border-radius: 20px;
+  font-family: var(--font-heading);
+  font-size: 2.6rem;
+  font-weight: 700;
+  text-align: center;
+  appearance: textfield;
+}
+.log-weight-field input::-webkit-inner-spin-button { appearance: none; }
+.log-weight-field input::placeholder { opacity: 0.35; }
+.log-weight-unit {
+  position: absolute;
+  right: 22px;
+  top: 50%;
+  translate: 0 -50%;
+  color: var(--muted);
+  font-weight: 600;
+}
+.log-form #log-weight-last { text-align: center; }
+
+/* ── The week, a bar a day ─────────────────────────────────────────────────
+   The signature element of My week, and the only telling of it. */
+.week-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+}
+.form-guide-record {
+  font-size: 0.84rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.form-guide-record--good { color: var(--action-ink); }
+.form-guide-record--bad { color: var(--amber); }
+.week-chart {
+  display: grid;
+  gap: 2px;
+  margin: 18px -3px 0;
+}
+.week-chart[hidden] { display: none; }
+.week-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0 3px 5px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font: inherit;
+}
+.week-bar:disabled { opacity: 1; cursor: default; }
+.week-bar-plot {
+  position: relative;
+  display: block;
+  height: 132px;
+  border-bottom: 1px solid var(--hairline);
+}
+.week-bar-fill {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--h) * 100%);
+  max-width: 44px;
+  margin-inline: auto;
+  border-radius: 7px 7px 0 0;
+  background: var(--action);
+  transform-origin: bottom;
+  transition: height 0.45s var(--ease);
+}
+/* Over: the floodlight amber. Not red — going over on one day is a result,
+   not a failure, and the palette shouldn't shout about it. */
+.week-bar--over .week-bar-fill { background: var(--floodlight); }
+/* Still being played, or nothing to judge it against: no verdict yet. */
+.week-bar--open .week-bar-fill { background: color-mix(in srgb, var(--action) 42%, var(--card)); }
+.week-bar-mark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--at) * 100%);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1.5px var(--card);
+}
+.week-bar--none .week-bar-mark { opacity: 0.3; }
+.week-bar-day {
+  display: block;
+  padding: 4px 0;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+}
+.week-bar--today .week-bar-day { color: var(--ink); font-weight: 800; }
+.week-bar--future .week-bar-day { opacity: 0.5; }
+.week-bar[aria-pressed="true"] .week-bar-day {
+  background: var(--ink);
+  color: var(--card);
+}
+.week-bar:focus-visible { outline: 2px solid var(--action-ink); outline-offset: 1px; }
+@media (hover: hover) {
+  .week-bar:hover { background: var(--surface-2); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .week-chart--arriving .week-bar-fill {
+    animation: week-bar-grow 0.55s var(--ease) both;
+    animation-delay: calc(var(--i) * 35ms);
+  }
+}
+@keyframes week-bar-grow { from { transform: scaleY(0); } }
+.week-day {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 60px;
+  margin-top: 10px;
+  padding: 10px 10px 10px 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.week-day[hidden] { display: none; }
+.week-day-text { min-width: 0; }
+.week-day-title,
+.week-day-figures { display: block; }
+.week-day-title { font-size: 0.92rem; font-weight: 700; color: var(--ink); }
+.week-day-net { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--muted); }
+.week-day-net--under { color: var(--action-ink); }
+.week-day-net--over { color: var(--amber); }
+.week-day-figures {
+  margin-top: 1px;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.week-day .ghost-sm { flex: none; width: auto; margin: 0; white-space: nowrap; }
+
+/* Diary days fold. The heading is the switch. */
+.app button.day-heading-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: auto;
+  min-height: 36px;
+  margin: -6px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+}
+button.day-heading-label .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  transition: rotate 0.25s var(--ease);
+}
+.day-group--folded .day-heading-label .icon { rotate: -90deg; }
+.day-group--folded .entry-rows { display: none; }
+.day-group--folded { margin-bottom: 0; }
+.day-group.day-group--folded .day-heading { margin: 0; padding: 9px 0; border-bottom: 1px solid var(--hairline); }
+
+/* ── Macros, side by side ──────────────────────────────────────────────────
+   Three short columns rather than three long rows: the same figures in under
+   half the height, which is the diary's to have. */
+.macro-today {
+  flex-flow: row wrap;
+  gap: 14px;
+}
+.macro-today[hidden], .macro-row[hidden] { display: none; }
+#nutrient-today-rows { display: contents; }
+.macro-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 1 1 72px;
+  gap: 4px;
+  min-width: 0;
+}
+.macro-figures { display: contents; }
+.macro-total { order: 1; font-size: 0.92rem; white-space: nowrap; }
+.macro-track { order: 2; height: 5px; margin: 1px 0; }
+.macro-delta { order: 3; }
+/* One colour until there's a verdict. Three hues said which macro was which,
+   which the label already does, in the two colours that mean good and over. */
+.macro-row[data-macro] .macro-fill { background: color-mix(in srgb, var(--action) 45%, var(--card)); }
+.macro-today-note { flex: 1 0 100%; margin: 0; }
+
+/* ── Usuals, as an even grid ── */
+.log-sheet .quick-add-chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+}
+.log-sheet .quick-chip {
+  width: 100%;
+  min-height: 60px;
+  padding: 9px 12px;
+  border-radius: 16px;
+  box-shadow: none;
+}
+.log-sheet .quick-chip-label {
+  max-width: none;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+/* A tag is something you add while editing a food, not an offer on every
+   one of two hundred rows. */
+.food-row:not(:has(+ .food-editor)) .food-tag-add { display: none; }
+
+#weighin-chart { height: 176px; }
+#balance-trend-chart { height: 176px; }
+.weighin-chart-empty { font-size: 13px; }
+
+/* The base red is for the public pages' white cards; on the dark one it is
+   2.6:1, and the message you most need to read was the hardest to. */
+.app .error { color: var(--danger); }
+
+/* Room for the word here: a meal's buttons have a line to themselves. */
+.meal-row .food-log-btn span { position: static; width: auto; height: auto; clip-path: none; }
+.meal-row .food-log-btn { width: auto; height: 36px; padding: 0 14px 0 10px; }
+#insights-more { margin-top: 10px; }
+.macro-figures { text-align: left; }
+.macro-total, .macro-delta { align-self: flex-start; }
+.log-form.log-form { column-gap: 8px; }
+.macro-row { align-items: stretch; }
+/* Five tabs and the + on the narrowest phones: the names stay on one line. */
+@media (max-width: 359px) {
+  .tab-bar { left: 8px; right: 78px; }
+  .app .tab-bar .tab-btn span { font-size: 0.58rem; white-space: nowrap; letter-spacing: -0.02em; }
+}
+/* Admins have a sixth tab, and the + takes width from all of them: a name
+   that wrapped squashed its own icon. */
+@media (max-width: 1023px) {
+  .app .tab-bar .tab-btn .icon { flex: none; }
+  .app .tab-bar .tab-btn span { white-space: nowrap; letter-spacing: -0.02em; }
 }
