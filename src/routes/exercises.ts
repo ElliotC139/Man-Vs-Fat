@@ -6,6 +6,7 @@ import { requireAuth } from "../auth";
 import { estimateExercise } from "../estimateExercise";
 import { z } from "zod";
 import { findOrCreateMatchWeek, getLocalParts, getUserWeekStart, zonedTimeToUtc } from "../matchWeek";
+import { timestampOnLocalDay } from "../entryTiming";
 import { saveUploadedImage, deleteUploadedImage } from "../lib/storage";
 import { normalizeUploadedImage } from "../lib/imageProcessing";
 import { consumeAll, AI_BURST, AI_DAILY } from "../rateLimit";
@@ -19,12 +20,36 @@ exercisesRouter.use(requireAuth);
 // limit (an un-normalized phone photo can exceed 8MB) and the conversion step.
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 25 * 1024 * 1024 } });
 
+const knownExerciseSchema = z.object({
+  text: z.string().trim().min(1).max(200),
+  kcalBurned: z.number().int().min(0).max(20000),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+});
+
 exercisesRouter.post("/", upload.single("photo"), async (req, res) => {
   const text = typeof req.body.text === "string" ? req.body.text.trim() : undefined;
   const rawPhoto = req.file;
 
   if (!text && !rawPhoto) {
     res.status(400).json({ error: "Provide a text description and/or a photo." });
+    return;
+  }
+
+  // A figure that is already known doesn't need guessing: this is how Claude's
+  // connector logs one, having worked it out with the person asking.
+  if (text && !rawPhoto && req.body.kcalBurned !== undefined) {
+    const known = knownExerciseSchema.safeParse({ ...req.body, text });
+    if (!known.success) {
+      res.status(400).json({ error: "Give a description, whole calories burned and, if it wasn't today, a date." });
+      return;
+    }
+    const at = known.data.date ? timestampOnLocalDay(known.data.date, new Date()) : new Date();
+    const start = await getUserWeekStart(req.userId!);
+    const week = await findOrCreateMatchWeek(at, config.TIMEZONE, req.userId!, start);
+    const exercise = await prisma.exercise.create({
+      data: { timestamp: at, description: known.data.text, kcalBurned: known.data.kcalBurned, matchWeekId: week.id },
+    });
+    res.status(201).json(exercise);
     return;
   }
 

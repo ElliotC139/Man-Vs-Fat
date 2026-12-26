@@ -41,6 +41,8 @@ export async function deleteAccount(userId: number): Promise<void> {
     prisma.foodTag.deleteMany({ where: { userId } }),
     prisma.pushSubscription.deleteMany({ where: { userId } }),
     prisma.passwordResetToken.deleteMany({ where: { userId } }),
+    prisma.claudeConnection.deleteMany({ where: { userId } }),
+    prisma.oAuthCode.deleteMany({ where: { userId } }),
     prisma.whoopCycle.deleteMany({ where: { userId } }),
     prisma.whoopSleep.deleteMany({ where: { userId } }),
     prisma.whoopRecovery.deleteMany({ where: { userId } }),

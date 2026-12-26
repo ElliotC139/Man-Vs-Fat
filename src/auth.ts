@@ -48,10 +48,10 @@ function sign(payload: string, secret: string): string {
  * which is exactly what "sign out everywhere" needs to mean on a device you
  * no longer have.
  */
-async function createSessionToken(userId: number): Promise<string> {
+export async function createSessionToken(userId: number, maxAgeMs = SESSION_MAX_AGE_MS): Promise<string> {
   const secret = await getSessionSecret();
   const issuedAt = Date.now();
-  const payload = `${userId}.${issuedAt + SESSION_MAX_AGE_MS}.${issuedAt}`;
+  const payload = `${userId}.${issuedAt + maxAgeMs}.${issuedAt}`;
   return `${payload}.${sign(payload, secret)}`;
 }
 
@@ -93,7 +93,11 @@ async function verifySessionToken(token: string): Promise<number | null> {
   return userId;
 }
 
-/** Revokes every session token issued to this user before now. */
+/**
+ * Revokes every session token issued to this user before now, and every Claude
+ * connection with them: "sign out everywhere" that left something still able
+ * to read the diary would not be that.
+ */
 export async function revokeAllSessions(userId: number): Promise<void> {
   // One second in the future, because a token minted in the same millisecond
   // as the revocation would otherwise survive it.
@@ -101,6 +105,8 @@ export async function revokeAllSessions(userId: number): Promise<void> {
     where: { id: userId },
     data: { sessionsValidFrom: new Date(Date.now() + 1000) },
   });
+  await prisma.claudeConnection.deleteMany({ where: { userId } });
+  await prisma.oAuthCode.deleteMany({ where: { userId } });
 }
 
 export async function setSessionCookie(res: Response, userId: number): Promise<void> {

@@ -75,6 +75,8 @@ vi.mock("../src/db", () => {
         return user;
       }),
     },
+    claudeConnection: { deleteMany: vi.fn(async () => ({ count: 0 })) },
+    oAuthCode: { deleteMany: vi.fn(async () => ({ count: 0 })) },
     setting: {
       upsert: vi.fn(async ({ where, create }: any) => {
         if (!settingStore.has(where.key)) settingStore.set(where.key, create.value);

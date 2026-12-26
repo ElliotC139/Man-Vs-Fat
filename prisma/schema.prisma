@@ -947,3 +947,54 @@ model RoadmapVote {
   // for certain it is the same person.
   @@unique([itemId, userId])
 }
+
+// Claude, registering itself before it has asked anybody for anything.
+//
+// The connector's sign-in has the caller introduce itself first (RFC 7591), so
+// a row here is a name and an address to return to, and no permission at all.
+// Only Claude's own return addresses are accepted: see src/oauth.ts.
+model OAuthClient {
+  id           String   @id
+  name         String
+  // JSON array.
+  redirectUris String
+  createdAt    DateTime @default(now())
+}
+
+// The one-use slip handed back after somebody presses Allow, good for a few
+// minutes and swapped straight away for tokens. Stored hashed, like the rest.
+model OAuthCode {
+  codeHash      String   @id
+  clientId      String
+  userId        Int
+  redirectUri   String
+  codeChallenge String
+  expiresAt     DateTime
+  createdAt     DateTime @default(now())
+}
+
+// A Claude account allowed into one diary. This is what Settings lists, and
+// deleting the row is what Disconnect does.
+//
+// One row per connection rather than one per token: a refresh swaps the hashes
+// in place, so there is never a trail of old tokens to remember to revoke.
+// Hashes only; the tokens themselves exist nowhere but with Claude.
+model ClaudeConnection {
+  id                  Int       @id @default(autoincrement())
+  userId              Int
+  clientId            String
+  // "Claude", or "Claude Code" and the like for one on a computer.
+  name                String
+  accessHash          String    @unique
+  accessExpiresAt     DateTime
+  refreshHash         String    @unique
+  refreshExpiresAt    DateTime
+  // The refresh token before this one. Seen again long after it was replaced,
+  // it means two parties hold it, and the connection is dropped.
+  previousRefreshHash String?   @unique
+  refreshedAt         DateTime  @default(now())
+  createdAt           DateTime  @default(now())
+  lastUsedAt          DateTime?
+
+  @@index([userId])
+}

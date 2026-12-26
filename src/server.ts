@@ -31,6 +31,8 @@ import { roadmapRouter } from "./routes/roadmap";
 import { referralsRouter } from "./routes/referrals";
 import { billingRouter, billingWebhookRouter } from "./routes/billing";
 import { sharesRouter } from "./routes/shares";
+import { connectionsRouter, oauthRouter } from "./routes/oauth";
+import { mcpRouter } from "./routes/mcp";
 import { startScheduler } from "./jobs/scheduler";
 import { installPlanOverrides } from "./planOverrides";
 import { tuneDatabase } from "./db";
@@ -190,6 +192,11 @@ app.use("/api/roadmap", roadmapRouter);
 app.use("/api/referrals", referralsRouter);
 app.use("/api/billing", billingRouter);
 app.use("/api/shares", sharesRouter);
+
+// Claude's connector: its sign-in, its endpoint, and the list in Settings.
+app.use(oauthRouter);
+app.use("/mcp", mcpRouter);
+app.use("/api/connections", connectionsRouter);
 
 app.get("/healthz", (_req, res) => res.json({ ok: true }));
 
