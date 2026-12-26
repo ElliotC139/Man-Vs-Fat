@@ -8,7 +8,7 @@ import { normalizeUnit } from "./servingUnit";
 import { bufferMultiplier, resolveBuffer, type BufferSettings, type ResolvedBuffer } from "./kcalBuffer";
 import type { EstimateReference } from "./estimateGrounding";
 import type { ModelUsage } from "./modelPricing";
-import { modelRequestOptions } from "./modelRequest";
+import { callModel, isPermanentFailure } from "./callModel";
 
 function round1(value: number | null): number | null {
   return value === null ? null : Math.round(value * 10) / 10;
@@ -391,13 +391,10 @@ export async function estimateMeal(input: EstimateInput): Promise<EstimateResult
 
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      const model = input.model ?? config.ANTHROPIC_MODEL;
-      const message = await client.messages.create({
-        model,
+      const { message, model } = await callModel(client, input.model ?? config.ANTHROPIC_MODEL, {
         // Room for eight figures per item and for the handful of items a
         // grounded entry can legitimately split into.
         max_tokens: 900,
-        ...modelRequestOptions(model),
         system: SYSTEM_PROMPT,
         messages: [{ role: "user", content: buildUserContent(input) }],
       });
@@ -427,6 +424,7 @@ export async function estimateMeal(input: EstimateInput): Promise<EstimateResult
     } catch (error) {
       lastError = error;
       console.error(`Estimate attempt ${attempt + 1}/${attempts} failed:`, error);
+      if (isPermanentFailure(error)) break;
       const delay = ESTIMATE_RETRY_DELAYS_MS[attempt];
       if (delay !== undefined) {
         await sleep(delay);

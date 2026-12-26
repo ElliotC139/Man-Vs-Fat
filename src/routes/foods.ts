@@ -7,6 +7,7 @@ import { findOrCreateMatchWeek, getLocalParts, getUserWeekStart } from "../match
 import { MEAL_TYPES, inferMealType } from "../mealType";
 import { timestampOnLocalDay } from "../entryTiming";
 import { normalizeLabel } from "../labelKey";
+import { countUsualNow } from "../usualNow";
 // Re-exported: this used to live here, and half the app still imports it from
 // this module.
 export { normalizeLabel };
@@ -97,12 +98,17 @@ foodsRouter.get("/", async (req, res) => {
     }
   }
 
+  const usualNow = countUsualNow(entries, new Date(), config.TIMEZONE);
+
   let foods = Array.from(byKey.values()).map((f) => {
     // A correction wins over whatever the last entry happened to say — that
     // is the entire point of making one.
     const fix = overrideByKey.get(f.labelKey);
     return {
       ...f,
+      // How often this has been logged around this time of day lately, which
+      // is what the log sheet offers first.
+      usualNow: usualNow.get(f.labelKey) ?? 0,
       label: fix?.label ?? f.label,
       kcal: fix ? fix.kcal : f.kcal,
       proteinG: fix ? fix.proteinG : f.proteinG,

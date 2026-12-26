@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <!-- Kept in step with VERSION in sw.js by hand; it is what a suggestion
          reports as the version somebody was on. -->
-    <meta name="app-version" content="v77" />
+    <meta name="app-version" content="v78" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <!--
       Never index this file.
@@ -255,6 +255,30 @@
           <div class="fasting-track"><div id="fasting-fill" class="fasting-fill"></div></div>
         </section>
 
+        <section id="day-past-note" class="card day-past-note" hidden>
+          <p class="muted">You're looking at an earlier day. Anything you log goes on that day.</p>
+          <button type="button" id="day-back-to-today" class="ghost-sm">Back to today</button>
+        </section>
+
+        <!-- The way in to logging. The form itself lives in #log-sheet, one
+             copy of it, so the + on any tab and this open the same thing. This
+             is the box you'd type in, the three quickest other ways in, and
+             whatever is usually eaten at about this time. -->
+        <section id="log-launcher" class="card log-launcher" data-module="today:log" data-module-name="Log something">
+          <div class="log-launcher-row">
+            <button type="button" id="log-launcher-text" class="log-launcher-text">
+              <span id="log-launcher-label">What did you eat?</span>
+            </button>
+            <label for="photo-camera" id="log-launcher-photo" class="log-launcher-tool" aria-label="Take a photo of your food" title="Take a photo">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+            </label>
+            <button type="button" id="log-launcher-scan" class="log-launcher-tool" aria-label="Scan a barcode" title="Scan a barcode">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 7v10M12 7v10M16 7v10"/></svg>
+            </button>
+          </div>
+          <div id="log-launcher-usual" class="log-launcher-usual" hidden></div>
+        </section>
+
         <!-- Only ever present when there is a proposal to answer, so it isn't
              a permanent fixture of the screen. -->
         <section id="target-review-card" class="card target-review-card" hidden>
@@ -265,154 +289,6 @@
             <button type="button" id="target-review-decline" class="ghost">Keep mine</button>
           </div>
           <p id="target-review-error" class="error" hidden></p>
-        </section>
-
-        <section id="what-now-card" class="card what-now-card" data-module="today:what-now" data-module-name="What still fits" hidden>
-          <button
-          type="button"
-          id="what-now-toggle"
-          class="what-now-toggle"
-          aria-expanded="false"
-          aria-controls="what-now-body"
-          >
-          <span class="cell-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg></span>
-          <span class="what-now-toggle-text">
-          <span class="what-now-title">What still fits</span>
-          <span id="what-now-room" class="what-now-room">Tap to see what's left of today</span>
-          </span>
-          <span id="what-now-chevron" class="what-now-chevron" aria-hidden="true"></span>
-          </button>
-          <div id="what-now-body" class="what-now-body" hidden>
-          <p id="what-now-basis" class="muted what-now-basis" hidden></p>
-          <p id="what-now-note" class="muted what-now-note" hidden></p>
-          <ul id="what-now-list" class="what-now-list"></ul>
-          <p id="what-now-skipped" class="muted what-now-skipped" hidden></p>
-          </div>
-        </section>
-
-        <section id="day-past-note" class="card day-past-note" hidden>
-          <p class="muted">You're looking at an earlier day. Anything you log goes on that day.</p>
-          <button type="button" id="day-back-to-today" class="ghost-sm">Back to today</button>
-        </section>
-
-        <form id="entry-form" class="card" data-module="today:log" data-module-name="Log something">
-        <div class="entry-form-header">
-        <label for="text">What did you eat?</label>
-        <button type="button" id="quick-add-toggle" class="ghost-sm" aria-expanded="false" aria-controls="quick-add" hidden>
-        Quick add
-        </button>
-        </div>
-
-        <section id="quick-add" class="quick-add" hidden>
-        <div class="quick-add-header">
-        <span class="quick-add-title">Pick what you had</span>
-        <button type="button" id="quick-add-manage" class="ghost-sm">Manage meals</button>
-        </div>
-        <div id="quick-add-chips" class="quick-add-chips"></div>
-        <p id="quick-add-hint" class="muted quick-add-hint">Tap to select — nothing is logged until you press the button.</p>
-        <button type="button" id="quick-add-log" class="quick-add-log" hidden>Log 1 item</button>
-        <p id="quick-add-error" class="error" hidden></p>
-        </section>
-
-        <textarea
-        id="text"
-        name="text"
-        rows="2"
-        placeholder="e.g. chicken stir fry with rice, small handful of crisps"
-        autocomplete="off"
-        role="combobox"
-        aria-expanded="false"
-        aria-autocomplete="list"
-        aria-controls="text-suggestions"
-        ></textarea>
-
-        <!-- Matches from the food databases as you type, right under the box.
-             Empty and hidden until there is something to show. -->
-        <div id="text-suggestions" class="text-suggestions" role="listbox" aria-label="Matching foods" hidden></div>
-
-        <!-- Two controls, not one. A bare accept="image/*" leaves it to the
-             browser whether the camera is offered at all, and on Android it
-             often isn't — which meant photographing your dinner was: leave the
-             app, open the camera, come back, find the file. capture="environment"
-             opens the rear camera directly, so the fast path is one tap.
-
-             They write to the same input: the camera one hands its file to
-             #photo (see app.js), which stays the single source of truth for
-             the submit path, the offline queue and the suggestion suppression. -->
-        <div class="photo-field">
-        <label for="photo-camera" class="photo-label">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
-        <span>Take a photo</span>
-        <input type="file" id="photo-camera" accept="image/*" capture="environment" />
-        </label>
-        <label for="photo" class="photo-label">
-        <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
-        <span>Choose a photo</span>
-        <input type="file" id="photo" name="photo" accept="image/*" />
-        </label>
-        </div>
-        <p id="photo-status" class="photo-status" hidden></p>
-
-        <div class="capture-row">
-        <button type="button" id="scan-barcode-btn" class="capture-btn">
-        <svg class="icon" viewBox="0 0 24 24"><path d="m3.3 7 8.7 5 8.7-5M12 22V12"/><path d="M21 7.35V16.65a1.35 1.35 0 0 1-.68 1.17l-7.64 4.37a1.35 1.35 0 0 1-1.36 0l-7.64-4.37A1.35 1.35 0 0 1 3 16.65V7.35a1.35 1.35 0 0 1 .68-1.17l7.64-4.37a1.35 1.35 0 0 1 1.36 0l7.64 4.37A1.35 1.35 0 0 1 21 7.35Z"/></svg>
-        Scan
-        </button>
-        <button type="button" id="food-search-btn" class="capture-btn">
-        <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        Search
-        </button>
-        <button type="button" id="voice-btn" class="capture-btn" hidden>
-        <svg class="icon" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>
-        <span id="voice-btn-label">Speak</span>
-        </button>
-        <button type="button" id="quick-kcal-btn" class="capture-btn">
-        <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-        Number
-        </button>
-        </div>
-
-        <div id="meal-tag-row" class="log-week-row" hidden>
-        <span class="muted">Meal</span>
-        <div id="meal-tag-btns" class="log-week-btns"></div>
-        </div>
-
-        <div id="log-week-row" class="log-week-row" hidden>
-        <span class="muted">Count toward</span>
-        <div class="log-week-btns">
-        <button type="button" id="log-week-current" class="log-week-btn log-week-btn--active">This week</button>
-        <button type="button" id="log-week-last" class="log-week-btn">Last week</button>
-        </div>
-        </div>
-        <button type="submit" id="submit-btn">Log it</button>
-        <!-- Only appears once the allowance starts running out. A counter
-             sitting there all day is a nag; one that appears at the end is
-             information. -->
-        <p id="plan-allowance" class="plan-allowance" hidden></p>
-        <p id="form-error" class="error" hidden></p>
-        </form>
-
-        <section id="food-search-card" class="card food-search-card" hidden>
-        <div class="quick-add-header">
-        <span class="quick-add-title">Search foods</span>
-        <button type="button" id="food-search-close" class="ghost-sm">Close</button>
-        </div>
-        <!-- Only shown where a menu database is actually configured; the
-             capability flag comes back with the search results. -->
-        <div id="food-search-modes" class="meal-kind-btns" hidden>
-          <button type="button" id="food-mode-all" class="meal-kind-btn meal-kind-btn--active">All foods</button>
-          <button type="button" id="food-mode-menu" class="meal-kind-btn">Eating out</button>
-        </div>
-
-        <input type="search" id="food-search-query" placeholder="e.g. hobnobs, chicken breast, big mac…" autocomplete="off" />
-
-        <div id="food-menu-chains" class="food-menu-chains" hidden></div>
-        <button type="button" id="food-menu-back" class="ghost-sm food-menu-back" hidden></button>
-        <p id="food-search-status" class="muted" hidden></p>
-        <div id="food-search-results" class="food-search-results"></div>
-        <button type="button" id="food-search-estimate" class="ghost-sm food-search-estimate" hidden>
-        Estimate it instead
-        </button>
         </section>
 
         <section id="today-entries-section" data-module="today:entries" data-module-name="What you logged">
@@ -443,6 +319,29 @@
           </div>
           <div id="today-exercise-list"></div>
         </section>
+        <section id="what-now-card" class="card what-now-card" data-module="today:what-now" data-module-name="What still fits" hidden>
+          <button
+          type="button"
+          id="what-now-toggle"
+          class="what-now-toggle"
+          aria-expanded="false"
+          aria-controls="what-now-body"
+          >
+          <span class="cell-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg></span>
+          <span class="what-now-toggle-text">
+          <span class="what-now-title">What still fits</span>
+          <span id="what-now-room" class="what-now-room">Tap to see what's left of today</span>
+          </span>
+          <span id="what-now-chevron" class="what-now-chevron" aria-hidden="true"></span>
+          </button>
+          <div id="what-now-body" class="what-now-body" hidden>
+          <p id="what-now-basis" class="muted what-now-basis" hidden></p>
+          <p id="what-now-note" class="muted what-now-note" hidden></p>
+          <ul id="what-now-list" class="what-now-list"></ul>
+          <p id="what-now-skipped" class="muted what-now-skipped" hidden></p>
+          </div>
+        </section>
+
         <section id="today-insights-card" class="card" data-module="today:insights" data-module-name="Today so far" hidden>
           <div class="section-header"><h2><span class="cell-icon" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg></span>Today so far</h2></div>
           <ul id="today-insights" class="insights-list"></ul>
@@ -532,25 +431,22 @@
         <p id="week-note" class="muted" hidden>Viewing a past week — go to the current week to log new entries.</p>
 
         <section class="summary card" data-module="week:summary" data-module-name="This week">
-          <div id="form-guide" class="form-guide" hidden>
-            <div class="form-guide-head">
-              <span class="form-guide-title">Day by day</span>
-              <span id="form-guide-record" class="form-guide-record"></span>
-            </div>
-            <div id="form-guide-days" class="form-guide-days"></div>
+          <div class="week-head">
+            <div class="summary-total"><span id="week-total">0</span> kcal this week</div>
+            <span id="form-guide-record" class="form-guide-record"></span>
           </div>
-
-
-          <div class="summary-total"><span id="week-total">0</span> kcal this week</div>
           <div id="week-avg-line" class="muted"><span id="week-avg">0</span> kcal/day avg over <span id="days-logged">0</span> <span id="days-logged-word">days</span> logged</div>
           <div id="week-empty-line" class="muted" hidden>Nothing logged yet. Your first meal starts the week.</div>
-          <div id="week-net-summary" class="week-net-summary" hidden></div>
-          <div id="daily-totals" class="day-totals"></div>
+          <!-- The week once: a bar a day, coloured by how it went, with a mark
+               for what it was measured against. The same chart the weekly PDF
+               opens with. Tapping a day says the figures and offers the day. -->
+          <div id="week-chart" class="week-chart" role="group" aria-label="Calories each day"></div>
+          <div id="week-day" class="week-day" aria-live="polite" hidden></div>
           <p id="pending-note" class="error" hidden></p>
           <div class="summary-actions">
-            <button type="button" id="open-review-btn" class="ghost-sm">Weekly review</button>
-            <button type="button" id="share-week-btn" class="ghost-sm">Share week</button>
-            <a id="export-pdf" class="button-link" href="/api/match-weeks/current/report.pdf">Export PDF</a>
+            <button type="button" id="open-review-btn" class="ghost-sm">Review</button>
+            <button type="button" id="share-week-btn" class="ghost-sm">Share</button>
+            <a id="export-pdf" class="button-link" href="/api/match-weeks/current/report.pdf">PDF</a>
           </div>
         </section>
 
@@ -626,22 +522,6 @@
             <h2>Exercise</h2>
             <button id="exercise-toggle" type="button" class="ghost-sm">+ Log exercise</button>
           </div>
-          <form id="exercise-form" class="card" hidden>
-            <label for="exercise-text">What did you do?</label>
-            <textarea
-              id="exercise-text"
-              name="text"
-              rows="2"
-              placeholder="e.g. 30 min run, 1 hour gym session"
-            ></textarea>
-            <label for="exercise-photo" class="photo-label">
-              <svg class="icon" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
-              <span id="exercise-photo-status">Add a screenshot (optional)</span>
-              <input type="file" id="exercise-photo" name="photo" accept="image/*" />
-            </label>
-            <button type="submit" id="exercise-submit">Log exercise</button>
-            <p id="exercise-error" class="error" hidden></p>
-          </form>
           <div id="exercise-list"></div>
         </section>
 
@@ -1857,7 +1737,14 @@
             </section>
 
             <section id="weighin-chart-card" class="card" hidden>
-              <h2>Trend</h2>
+              <div class="card-heading-row">
+                <h2>Trend</h2>
+                <div class="granularity-toggle" role="group" aria-label="How far back">
+                  <button type="button" class="granularity-btn" data-weighin-range="30">30 days</button>
+                  <button type="button" class="granularity-btn granularity-btn--active" data-weighin-range="90">90 days</button>
+                  <button type="button" class="granularity-btn" data-weighin-range="0">All</button>
+                </div>
+              </div>
               <svg id="weighin-chart" viewBox="0 0 300 120" preserveAspectRatio="none"></svg>
               <p id="weighin-trend-caption" class="muted"></p>
             </section>
@@ -2238,11 +2125,171 @@
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 4-6"/></svg>
         <span>Admin</span>
       </button>
+      <!-- Not a tab: it goes nowhere, it opens the log sheet over wherever you
+           are. Beside the bar on a phone, at the head of the rail on a desktop. -->
+      <button type="button" id="log-fab" class="log-fab" aria-label="Log something" aria-haspopup="dialog">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <span>Log</span>
+      </button>
       <button type="button" class="tab-btn" data-nav="settings">
         <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
         <span>Settings</span>
       </button>
     </nav>
+
+    <!-- One place to log anything, reached from the + on every tab. Three
+         forms, one at a time; which day it writes to is said in the title. -->
+    <div id="log-sheet" class="sheet log-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="log-sheet-title">
+      <div class="sheet-panel">
+        <div class="log-sheet-head">
+          <h2 id="log-sheet-title" class="sheet-title">Log to today</h2>
+          <button type="button" id="log-sheet-close" class="share-close-btn" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="stats-tabs log-modes" role="group" aria-label="What to log">
+          <button type="button" class="stats-tab-btn stats-tab-btn--active" data-log-mode="food" aria-pressed="true">Food</button>
+          <button type="button" class="stats-tab-btn" data-log-mode="exercise" aria-pressed="false">Exercise</button>
+          <button type="button" class="stats-tab-btn" data-log-mode="weight" aria-pressed="false">Weight</button>
+        </div>
+        <form id="entry-form" class="log-form">
+        <label for="text" class="visually-hidden">What did you eat?</label>
+        <textarea
+        id="text"
+        name="text"
+        rows="2"
+        placeholder="e.g. chicken stir fry with rice, small handful of crisps"
+        autocomplete="off"
+        role="combobox"
+        aria-expanded="false"
+        aria-autocomplete="list"
+        aria-controls="text-suggestions"
+        ></textarea>
+
+        <!-- Matches from the food databases as you type, right under the box.
+             Empty and hidden until there is something to show. -->
+        <div id="text-suggestions" class="text-suggestions" role="listbox" aria-label="Matching foods" hidden></div>
+
+        <!-- Two controls, not one. A bare accept="image/*" leaves it to the
+             browser whether the camera is offered at all, and on Android it
+             often isn't — which meant photographing your dinner was: leave the
+             app, open the camera, come back, find the file. capture="environment"
+             opens the rear camera directly, so the fast path is one tap.
+
+             They write to the same input: the camera one hands its file to
+             #photo (see app.js), which stays the single source of truth for
+             the submit path, the offline queue and the suggestion suppression. -->
+        <div class="photo-field">
+        <label for="photo-camera" class="photo-label">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+        <span>Photo</span>
+        <input type="file" id="photo-camera" accept="image/*" capture="environment" />
+        </label>
+        <label for="photo" class="photo-label">
+        <svg class="icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+        <span>Gallery</span>
+        <input type="file" id="photo" name="photo" accept="image/*" />
+        </label>
+        </div>
+        <p id="photo-status" class="photo-status" hidden></p>
+
+        <div class="capture-row">
+        <button type="button" id="scan-barcode-btn" class="capture-btn">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M8 7v10M12 7v10M16 7v10"/></svg>
+        Scan
+        </button>
+        <button type="button" id="food-search-btn" class="capture-btn">
+        <svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        Search
+        </button>
+        <button type="button" id="voice-btn" class="capture-btn" hidden>
+        <svg class="icon" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>
+        <span id="voice-btn-label">Speak</span>
+        </button>
+        <button type="button" id="quick-kcal-btn" class="capture-btn">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        Number
+        </button>
+        </div>
+
+        <div id="meal-tag-row" class="log-week-row" hidden>
+        <span class="muted">Meal</span>
+        <div id="meal-tag-btns" class="log-week-btns"></div>
+        </div>
+
+        <div id="log-week-row" class="log-week-row" hidden>
+        <span class="muted">Count toward</span>
+        <div class="log-week-btns">
+        <button type="button" id="log-week-current" class="log-week-btn log-week-btn--active">This week</button>
+        <button type="button" id="log-week-last" class="log-week-btn">Last week</button>
+        </div>
+        </div>
+        <button type="submit" id="submit-btn">Log it</button>
+        <!-- Only appears once the allowance starts running out. A counter
+             sitting there all day is a nag; one that appears at the end is
+             information. -->
+        <p id="plan-allowance" class="plan-allowance" hidden></p>
+        <p id="form-error" class="error" hidden></p>
+        <section id="quick-add" class="quick-add" hidden>
+        <div class="quick-add-header">
+        <span id="quick-add-title" class="quick-add-title">Your usuals</span>
+        <button type="button" id="quick-add-manage" class="link-btn">Manage meals</button>
+        </div>
+        <div id="quick-add-chips" class="quick-add-chips"></div>
+        <p id="quick-add-hint" class="muted quick-add-hint">Tap to pick, then log them together.</p>
+        <button type="button" id="quick-add-log" class="quick-add-log" hidden>Log 1 item</button>
+        <p id="quick-add-error" class="error" hidden></p>
+        </section>
+        </form>
+          <form id="exercise-form" class="log-form" hidden>
+            <label for="exercise-text" class="visually-hidden">What did you do?</label>
+            <textarea
+              id="exercise-text"
+              name="text"
+              rows="2"
+              placeholder="e.g. 30 min run, 1 hour gym session"
+            ></textarea>
+            <label for="exercise-photo" class="photo-label">
+              <svg class="icon" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/></svg>
+              <span id="exercise-photo-status">Add a screenshot (optional)</span>
+              <input type="file" id="exercise-photo" name="photo" accept="image/*" />
+            </label>
+            <button type="submit" id="exercise-submit">Log exercise</button>
+            <p id="exercise-error" class="error" hidden></p>
+          </form>
+        <form id="log-weight-form" class="log-form" hidden>
+          <label id="log-weight-label" for="log-weight">Today's weight</label>
+          <div class="log-weight-field">
+            <input type="number" id="log-weight" step="0.1" min="0" inputmode="decimal" autocomplete="off" required />
+            <span id="log-weight-unit" class="log-weight-unit">kg</span>
+          </div>
+          <p id="log-weight-last" class="muted" hidden></p>
+          <button type="submit" id="log-weight-save">Save weight</button>
+          <p id="log-weight-error" class="error" hidden></p>
+        </form>
+      </div>
+    </div>
+
+        <section id="food-search-card" class="card food-search-card" hidden>
+        <div class="quick-add-header">
+        <span class="quick-add-title">Search foods</span>
+        <button type="button" id="food-search-close" class="ghost-sm">Close</button>
+        </div>
+        <!-- Only shown where a menu database is actually configured; the
+             capability flag comes back with the search results. -->
+        <div id="food-search-modes" class="meal-kind-btns" hidden>
+          <button type="button" id="food-mode-all" class="meal-kind-btn meal-kind-btn--active">All foods</button>
+          <button type="button" id="food-mode-menu" class="meal-kind-btn">Eating out</button>
+        </div>
+
+        <input type="search" id="food-search-query" placeholder="e.g. hobnobs, chicken breast, big mac…" autocomplete="off" />
+
+        <div id="food-menu-chains" class="food-menu-chains" hidden></div>
+        <button type="button" id="food-menu-back" class="ghost-sm food-menu-back" hidden></button>
+        <p id="food-search-status" class="muted" hidden></p>
+        <div id="food-search-results" class="food-search-results"></div>
+        <button type="button" id="food-search-estimate" class="ghost-sm food-search-estimate" hidden>
+        Estimate it instead
+        </button>
+        </section>
 
     <div id="confirm-sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="confirm-title">
       <div class="sheet-panel">

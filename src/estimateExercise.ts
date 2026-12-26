@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { config } from "./config";
 import { recordError } from "./errorLog";
 import type { ModelUsage } from "./modelPricing";
-import { modelRequestOptions } from "./modelRequest";
+import { callModel } from "./callModel";
 
 const client = new Anthropic({ apiKey: config.ANTHROPIC_API_KEY });
 
@@ -77,11 +77,8 @@ export async function estimateExercise(
   }
 
   try {
-    const model = options.model ?? config.ANTHROPIC_MODEL;
-    const message = await client.messages.create({
-      model,
+    const { message, model } = await callModel(client, options.model ?? config.ANTHROPIC_MODEL, {
       max_tokens: 100,
-      ...modelRequestOptions(model),
       system: SYSTEM_PROMPT,
       messages: [{ role: "user", content: buildContent(text, imageBase64, imageMediaType) }],
     });

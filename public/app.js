@@ -26,6 +26,7 @@ const ICONS = {
   pencil: icon('<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>'),
   droplet: icon('<path d="M12 2.7 6.9 8.1a7.2 7.2 0 1 0 10.2 0Z"/>'),
   note: icon('<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6"/>'),
+  share: icon('<path d="M12 15V3"/><polyline points="7 8 12 3 17 8"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>'),
   chevronDown: icon('<polyline points="6 9 12 15 18 9"/>'),
   chevronUp: icon('<polyline points="18 15 12 9 6 15"/>'),
   utensils: icon('<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>'),
@@ -100,7 +101,7 @@ function settleFirstLoad(screen) {
 
 for (const [screenId, lists] of [
   ["today-screen", [["today-entry-list", 3]]],
-  ["app-shell", [["daily-totals", 7, "bar"], ["exercise-list", 1], ["entry-list", 3]]],
+  ["app-shell", [["exercise-list", 1], ["entry-list", 3]]],
 ]) {
   const screen = document.getElementById(screenId);
   screen?.classList.add("screen--loading");
@@ -269,7 +270,7 @@ const tdeePendingText = document.getElementById("tdee-pending-text");
 const importFile = document.getElementById("import-file");
 const importStatus = document.getElementById("import-status");
 const breakdownRecoveryBody = document.getElementById("breakdown-recovery-body");
-const statsTabBtns = document.querySelectorAll(".stats-tab-btn");
+const statsTabBtns = document.querySelectorAll("[data-stats-tab]");
 const statsTabPanels = {
   weight: document.getElementById("stats-tab-weight"),
   calories: document.getElementById("stats-tab-calories"),
@@ -321,10 +322,8 @@ const weekNoteEl = document.getElementById("week-note");
 const weekTotalEl = document.getElementById("week-total");
 const weekAvgEl = document.getElementById("week-avg");
 const daysLoggedEl = document.getElementById("days-logged");
-const weekNetSummaryEl = document.getElementById("week-net-summary");
-const dailyTotalsEl = document.getElementById("daily-totals");
-const formGuideEl = document.getElementById("form-guide");
-const formGuideDaysEl = document.getElementById("form-guide-days");
+const weekChartEl = document.getElementById("week-chart");
+const weekDayEl = document.getElementById("week-day");
 const formGuideRecordEl = document.getElementById("form-guide-record");
 const entryListEl = document.getElementById("entry-list");
 const pendingNoteEl = document.getElementById("pending-note");
@@ -473,6 +472,8 @@ weekNextBtn.addEventListener("click", () => {
  */
 function refreshCurrentView() {
   if (currentTab === "week") return loadWeek();
+  if (currentTab === "food-library") return loadFoods(foodSearchInput.value);
+  if (currentTab === "stats") return loadStatsScreen();
   return loadToday();
 }
 
@@ -507,21 +508,19 @@ async function loadWeekData() {
 
   weekNoteEl.hidden = weeksAgo === 0;
   exerciseToggle.hidden = weeksAgo !== 0;
-  if (weeksAgo !== 0) { exerciseForm.hidden = true; exerciseToggle.innerHTML = `${ICONS.plus} Log exercise`; }
   // The row belongs to the Today screen's log form, so the day on screen there
   // decides whether it shows — not which week this screen happens to be on.
   updateLogWeekRow();
 
   if (week.pendingEstimates > 0) {
     const plural = week.pendingEstimates > 1 ? "entries" : "entry";
-    pendingNoteEl.textContent = `${week.pendingEstimates} ${plural} couldn't be estimated and isn't counted yet — tap the pencil on ${week.pendingEstimates > 1 ? "each" : "its"} row to add kcal.`;
+    pendingNoteEl.textContent = `${week.pendingEstimates} ${plural} couldn't be estimated and ${week.pendingEstimates === 1 ? "isn't" : "aren't"} counted yet — tap the pencil on ${week.pendingEstimates > 1 ? "each" : "its"} row to add kcal.`;
     pendingNoteEl.hidden = false;
   } else {
     pendingNoteEl.hidden = true;
   }
 
-  renderFormGuide(week.dailyTotals ?? [], week.whoop?.dailyBurn ?? []);
-  renderDailyTotals(week.dailyTotals ?? [], week.whoop?.dailyBurn ?? []);
+  renderWeekChart(week.dailyTotals ?? [], week.whoop?.dailyBurn ?? []);
   renderEntries(week.entries);
   if (pendingWeekStep) {
     playStep([weekRangeEl, document.querySelector("#app-shell .summary"), document.getElementById("entry-list")], pendingWeekStep);
@@ -787,216 +786,133 @@ teamLeaveBtn.addEventListener("click", async () => {
 });
 
 /**
- * The week as a form guide.
+ * The week, a bar a day.
  *
- * A football season is read as a run of results — W W L D W — and a week of
- * eating genuinely is the same shape: seven days, each either under your
- * burn or over it. This is the one thing on the screen that answers "am I
- * winning this week" without reading a single number, which is the question
- * the screen exists to answer.
+ * It used to be told three times: a strip of coloured squares for how each
+ * day went, a table of eight rows for how much, and a net figure under both.
+ * This is all of it once. Height is what was eaten, colour is how it went,
+ * and the mark across each column is what that day was measured against:
+ * the tracker's burn where there is one, otherwise the target or the
+ * estimate. A bar that clears its mark is a day over.
  *
- * Deliberately not a chart. A chart invites you to study it; a form guide is
- * read at a glance, which is the point.
+ * Green under, amber over, paler for a day still going — the rules and the
+ * colours of the chart on the weekly PDF, so the two never disagree.
  */
-function renderFormGuide(days, whoopDailyBurn) {
-  const burnByDate = new Map((whoopDailyBurn ?? []).map((b) => [b.date, b]));
-  formGuideDaysEl.innerHTML = "";
-  // A match week touches 8 calendar days, not 7 — it opens and closes
-  // part-way through a Monday. The grid is sized from the data so the row
-  // never wraps.
-  formGuideDaysEl.style.gridTemplateColumns = `repeat(${Math.max(days.length, 1)}, 1fr)`;
+let selectedWeekDay = null;
+let weekChartKey = null;
 
-  // Without a tracker there's still a verdict to give — the user's own
-  // calorie target, or failing that a Mifflin-St Jeor estimate. A form guide
-  // that only works for WHOOP users would be worse than no form guide.
-  const reference = dailyReference();
-
-  let under = 0;
-  let over = 0;
-
-  for (const day of days) {
-    const burn = burnByDate.get(day.date);
-    const block = document.createElement("div");
-    const initial = day.label?.trim().charAt(0) ?? "";
-
-    // Three states, and the difference between them matters: a day you came
-    // in under, a day you went over, and a day there simply isn't a verdict
-    // for yet. A future day is not a good day.
-    let state = "none";
-    let detail = `${day.label}: nothing logged`;
-
-    const measuredBurn = !burn?.future && burn?.kcalWeighted != null ? burn.kcalWeighted : null;
-    const burnForDay = measuredBurn ?? reference?.kcal ?? null;
-
-    if (burnForDay != null && day.kcal > 0) {
-      const net = day.kcal - burnForDay;
-      // Today counts the moment it goes over, but never counts as under until
-      // the day is done. Going over is settled — you cannot un-eat it — while
-      // being under at four in the afternoon is just the day not being
-      // finished, and banking it as a win would call the result at half-time.
-      const settled = !day.isToday || net > 0;
-      state = !settled ? "logged" : net <= 0 ? "under" : "over";
-      if (settled) {
-        if (net <= 0) under += 1;
-        else over += 1;
-      }
-      const word = net <= 0 ? "under" : "over";
-      // Says what the verdict was measured against, because "300 over" means
-      // something different against a measured burn and against a target.
-      const source = measuredBurn != null ? "" : reference?.kind === "target" ? " (vs target)" : " (est.)";
-      detail = settled
-        ? `${day.label}: ${Math.abs(Math.round(net)).toLocaleString()} kcal ${word}${source}`
-        : `${day.label}: ${day.kcal.toLocaleString()} kcal so far, ${Math.abs(Math.round(net)).toLocaleString()} to spare${source}`;
-    } else if (day.kcal > 0) {
-      state = "logged";
-      detail = `${day.label}: ${day.kcal.toLocaleString()} kcal logged${day.isToday ? ", still going" : ""}`;
-    }
-
-    block.className = `form-day form-day--${state}`;
-    if (day.isToday) block.classList.add("form-day--today");
-    block.innerHTML = `<span class="form-day-letter">${initial}</span>`;
-    block.dataset.tooltip = detail;
-    block.classList.add("has-tooltip");
-    block.tabIndex = 0;
-    formGuideDaysEl.appendChild(block);
-  }
-
-  // No verdicts yet means no record to report — better silent than "0-0".
-  if (under + over === 0) {
-    formGuideRecordEl.textContent = "";
-    formGuideEl.hidden = days.length === 0;
-    return;
-  }
-  formGuideRecordEl.textContent = `${under} under · ${over} over`;
-  formGuideRecordEl.className =
-    under >= over ? "form-guide-record form-guide-record--good" : "form-guide-record form-guide-record--bad";
-  formGuideEl.hidden = false;
-}
-
-/**
- * The week, a day to a row, each with a bar.
- *
- * A column of seven figures has to be read; seven bars against the same
- * scale are seen. The tick in each track is what that day was measured
- * against — WHOOP's burn where there is one, otherwise the target or the
- * estimate — so a bar that runs past its tick is a day over, without the
- * row having to say so in words.
- */
-let dailyTotalsWeekKey = null;
-
-function renderDailyTotals(days, whoopDailyBurn) {
+function renderWeekChart(days, whoopDailyBurn) {
   const burnByDate = new Map((whoopDailyBurn ?? []).map((b) => [b.date, b]));
   const reference = dailyReference();
-  let weekNet = 0;
-  let weekNetHasData = false;
-
-  const measured = (day) => {
-    const burn = burnByDate.get(day.date);
-    return !burn?.future && burn?.kcalWeighted != null ? burn.kcalWeighted : null;
-  };
-  // One scale for the whole week, with a little headroom so the longest bar
-  // and the furthest tick never sit hard against the end of the track.
-  const scale = Math.max(
-    1,
-    ...days.map((d) => d.kcal ?? 0),
-    ...days.map((d) => measured(d) ?? 0),
-    reference?.kcal ?? 0,
-  ) * 1.08;
-
-  dailyTotalsEl.innerHTML = "";
-  // The bars grow in when a week arrives, not every time the same week is
-  // redrawn after an edit — that would be the whole chart replaying to say
-  // one row moved.
-  const weekKey = days[0]?.date ?? "";
-  dailyTotalsEl.classList.toggle("day-totals--still", weekKey === dailyTotalsWeekKey);
-  dailyTotalsWeekKey = weekKey;
   const todayKey = todayDateKey();
-  for (const day of days) {
-    const row = document.createElement("div");
-    row.className = day.isToday ? "day-total-row day-total-row--today" : "day-total-row";
-    // A day that hasn't happened yet has nothing to total. "0 kcal" beside
-    // it read as a day you didn't eat on — five of them, most of the week.
-    const future = !day.isToday && day.date > todayKey && !day.kcal;
-    if (future) row.classList.add("day-total-row--future");
 
-    const label = document.createElement("span");
-    label.className = "day-total-label";
-    label.textContent = day.isToday ? "Today" : day.label;
-    if (day.isToday) label.title = day.label;
-
+  const rows = days.map((day) => {
     const burn = burnByDate.get(day.date);
-    const measuredBurn = measured(day);
-    const against = measuredBurn ?? reference?.kcal ?? null;
+    // A future day only carries a projection, which isn't a measurement.
+    const measured = !burn?.future && burn?.kcalWeighted != null ? burn.kcalWeighted : null;
+    const against = measured ?? reference?.kcal ?? null;
+    const kcal = day.kcal ?? 0;
+    const future = !day.isToday && day.date > todayKey && !kcal;
+    let state = "none";
+    // Over is settled the moment it happens. Under isn't until the day is
+    // done, and calling it a win at four in the afternoon is calling the
+    // result at half-time.
+    if (kcal > 0) state = against == null || (day.isToday && kcal <= against) ? "open" : kcal > against ? "over" : "under";
+    return { day, kcal, measured, estimated: Boolean(burn?.estimated), against, future, state };
+  });
 
-    const track = document.createElement("span");
-    track.className = "day-total-track";
-    track.setAttribute("aria-hidden", "true");
-    if (!future && day.kcal > 0) {
-      const fill = document.createElement("span");
-      fill.className = "day-total-fill";
-      // Over is settled the moment it happens; under isn't until the day is
-      // done — the same rule the form guide uses, so the two never disagree.
-      if (against != null && day.kcal > against) fill.classList.add("day-total-fill--over");
-      fill.style.setProperty("--fill", String(Math.min(1, day.kcal / scale)));
-      track.appendChild(fill);
-    }
-    if (!future && against != null) {
-      const tick = document.createElement("span");
-      tick.className = "day-total-tick";
-      tick.style.setProperty("--at", String(Math.min(1, against / scale)));
-      track.appendChild(tick);
-    }
+  const under = rows.filter((x) => x.state === "under").length;
+  const over = rows.filter((x) => x.state === "over").length;
+  // No verdicts yet means no record to report — better silent than "0-0".
+  formGuideRecordEl.textContent = under + over === 0 ? "" : `${under} under · ${over} over`;
+  formGuideRecordEl.className = `form-guide-record ${under >= over ? "form-guide-record--good" : "form-guide-record--bad"}`;
 
-    const kcal = document.createElement("span");
-    kcal.className = "day-total-kcal";
-    if (!future) {
-      kcal.textContent = (day.kcal ?? 0).toLocaleString();
-      const unit = document.createElement("span");
-      unit.className = "day-total-unit";
-      unit.textContent = " kcal";
-      kcal.appendChild(unit);
-    }
+  // Headroom, so the tallest bar never sits hard against the top.
+  const scale = Math.max(1, ...rows.map((x) => x.kcal), ...rows.map((x) => (x.future ? 0 : x.against ?? 0))) * 1.06;
 
-    row.append(label, track, kcal);
-
-    // Future days only carry a trailing-average projection (folded into the
-    // weekly total), not a real measurement — showing it here would read as
-    // "this already happened," so it's hidden until the day arrives.
-    const meta = [];
-    if (day.pending) meta.push('<span class="day-total-pending">+ pending estimate</span>');
-    if (measuredBurn != null) {
-      meta.push(`<span class="day-total-whoop">${ICONS.flame} ${measuredBurn.toLocaleString()}${burn.estimated ? " (est.)" : ""} burned</span>`);
-      // Net = eaten minus burned for that specific day — positive means a
-      // surplus (ate more than burned), negative a deficit.
-      const net = day.kcal - measuredBurn;
-      weekNet += net;
-      weekNetHasData = true;
-      const sign = net > 0 ? "+" : net < 0 ? "−" : "";
-      const tone = net > 0 ? " day-total-net--over" : net < 0 ? " day-total-net--under" : "";
-      meta.push(`<span class="day-total-net${tone}">${sign}${Math.abs(net).toLocaleString()} net</span>`);
-    }
-    if (meta.length > 0) {
-      const line = document.createElement("span");
-      line.className = "day-total-meta";
-      line.innerHTML = meta.join("");
-      row.appendChild(line);
-    }
-
-    dailyTotalsEl.appendChild(row);
+  // Bars grow in when a week arrives, not every time it is redrawn after an
+  // edit — that would replay the whole chart to say one of them moved.
+  const key = days[0]?.date ?? "";
+  const arriving = key !== weekChartKey;
+  weekChartKey = key;
+  if (arriving || !rows.some((x) => x.day.date === selectedWeekDay)) {
+    selectedWeekDay = (rows.find((x) => x.day.isToday) ?? rows.filter((x) => x.kcal > 0).pop())?.day.date ?? null;
   }
 
-  // Sum of the per-day net figures above (days that have actually happened
-  // so far — future days never contribute, same restriction as each row).
-  if (weekNetHasData) {
-    weekNetSummaryEl.hidden = false;
-    weekNetSummaryEl.className =
-      weekNet > 0 ? "week-net-summary week-net-summary--over" : weekNet < 0 ? "week-net-summary week-net-summary--under" : "week-net-summary";
-    const sign = weekNet > 0 ? "+" : weekNet < 0 ? "−" : "";
-    weekNetSummaryEl.textContent = `${sign}${Math.abs(weekNet).toLocaleString()} kcal net so far this week (in vs out)`;
-  } else {
-    weekNetSummaryEl.hidden = true;
+  weekChartEl.innerHTML = "";
+  weekChartEl.classList.toggle("week-chart--arriving", arriving);
+  weekChartEl.style.gridTemplateColumns = `repeat(${Math.max(rows.length, 1)}, minmax(0, 1fr))`;
+  for (const [index, row] of rows.entries()) {
+    const col = document.createElement("button");
+    col.type = "button";
+    col.className = `week-bar week-bar--${row.state}`;
+    col.classList.toggle("week-bar--today", row.day.isToday);
+    col.classList.toggle("week-bar--future", row.future);
+    col.disabled = row.future;
+    col.dataset.date = row.day.date;
+    col.style.setProperty("--i", String(index));
+    col.style.setProperty("--h", String(Math.min(1, row.kcal / scale)));
+    if (row.against != null && !row.future) col.style.setProperty("--at", String(Math.min(1, row.against / scale)));
+    const verdict = row.state === "under" ? ", under" : row.state === "over" ? ", over" : "";
+    col.setAttribute("aria-label", `${row.day.label}: ${row.kcal.toLocaleString()} kcal${verdict}`);
+    col.innerHTML =
+      `<span class="week-bar-plot" aria-hidden="true"><span class="week-bar-fill"></span>${row.against != null && !row.future ? '<span class="week-bar-mark"></span>' : ""}</span>` +
+      `<span class="week-bar-day" aria-hidden="true">${row.day.label.trim().charAt(0)}</span>`;
+    col.addEventListener("click", () => {
+      haptic();
+      selectedWeekDay = row.day.date;
+      paintWeekDay(rows);
+    });
+    weekChartEl.appendChild(col);
   }
+  // A week with nothing in it has its sentence; an empty chart under that is
+  // the same thing again, larger.
+  weekChartEl.hidden = !rows.some((x) => x.kcal > 0);
+  paintWeekDay(rows);
 }
+
+/** The line under the chart: the chosen day's figures, and the way into it. */
+function paintWeekDay(rows) {
+  for (const col of weekChartEl.children) col.setAttribute("aria-pressed", String(col.dataset.date === selectedWeekDay));
+  const row = rows.find((x) => x.day.date === selectedWeekDay);
+  weekDayEl.hidden = !row || weekChartEl.hidden;
+  if (weekDayEl.hidden) return;
+
+  const parts = [`${row.kcal.toLocaleString()} eaten`];
+  if (row.measured != null) parts.push(`${row.measured.toLocaleString()} burned${row.estimated ? " (est.)" : ""}`);
+  if (row.day.pending) parts.push("some not counted");
+
+  weekDayEl.innerHTML = "";
+  const text = document.createElement("div");
+  text.className = "week-day-text";
+  const title = document.createElement("span");
+  title.className = "week-day-title";
+  title.textContent = row.day.isToday ? "Today" : row.day.label;
+  if (row.against != null && row.kcal > 0) {
+    const net = Math.round(row.kcal - row.against);
+    const tag = document.createElement("span");
+    tag.className = `week-day-net week-day-net--${row.state}`;
+    tag.textContent = `${Math.abs(net).toLocaleString()} ${net > 0 ? "over" : row.state === "open" ? "to spare" : "under"}`;
+    title.append(" ", tag);
+  }
+  const figures = document.createElement("span");
+  figures.className = "week-day-figures";
+  figures.textContent = parts.join(" · ");
+  text.append(title, figures);
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "ghost-sm";
+  open.textContent = "Open day";
+  open.addEventListener("click", () => {
+    haptic();
+    navTo("today", { date: row.day.isToday ? null : row.day.date });
+  });
+  weekDayEl.append(text, open);
+}
+
+// Which days have been folded or opened by hand, so a redraw after an edit
+// doesn't shut the day you are working in.
+const dayFolds = new Map();
 
 function renderEntries(entries) {
   entryListEl.innerHTML = "";
@@ -1018,6 +934,7 @@ function renderEntries(entries) {
     dayGroups.get(dayKey).entries.push(entry);
   }
 
+  const lastDayKey = [...dayGroups.keys()].pop();
   for (const [dayKey, { date, entries: dayEntries }] of dayGroups.entries()) {
     const group = document.createElement("div");
     group.className = "day-group";
@@ -1029,9 +946,14 @@ function renderEntries(entries) {
     const heading = document.createElement("div");
     heading.className = isToday ? "day-heading day-heading--today" : "day-heading";
 
-    const headingLabel = document.createElement("span");
+    const dayKeyIso = toDateInputValue(date);
+    // A week of rows is six screens long, and mostly it's one day you want.
+    // Days fold; the latest is open, and so is any you've opened yourself.
+    const headingLabel = document.createElement("button");
+    headingLabel.type = "button";
     headingLabel.className = "day-heading-label";
-    headingLabel.textContent = isToday ? `Today · ${dayFmt.format(date)}` : dayFmt.format(date);
+    headingLabel.textContent = isToday ? "Today" : dayFmt.format(date);
+    headingLabel.insertAdjacentHTML("beforeend", ICONS.chevronDown);
 
     const headingKcal = document.createElement("span");
     headingKcal.className = "day-heading-kcal";
@@ -1041,7 +963,6 @@ function renderEntries(entries) {
     // rather than off any one meal. The button carries the note's presence as
     // well as opening it, so a day with something recorded reads differently
     // at a glance from one without.
-    const dayKeyIso = toDateInputValue(date);
     const noteBtn = document.createElement("button");
     noteBtn.type = "button";
     noteBtn.className = "day-note-btn";
@@ -1066,6 +987,20 @@ function renderEntries(entries) {
     rows.className = "entry-rows";
     appendEntries(dayEntries, rows);
     group.appendChild(rows);
+
+    const latest = dayKey === lastDayKey;
+    const fold = (open) => {
+      group.classList.toggle("day-group--folded", !open);
+      headingLabel.setAttribute("aria-expanded", String(open));
+    };
+    // Selecting is picking across days, so every day opens for it.
+    fold(selectMode || (dayFolds.get(dayKeyIso) ?? latest));
+    headingLabel.addEventListener("click", () => {
+      const open = group.classList.contains("day-group--folded");
+      dayFolds.set(dayKeyIso, open);
+      haptic();
+      fold(open);
+    });
 
     entryListEl.appendChild(group);
   }
@@ -3493,6 +3428,7 @@ function renderTextSuggestions(results, query) {
       hideTextSuggestions();
       textInput.value = "";
       haptic();
+      closeLogSheet();
       openFoodResult(result);
     });
     textSuggestionsEl.appendChild(row);
@@ -3595,6 +3531,8 @@ form.addEventListener("submit", async (event) => {
       haptic();
       form.reset();
       clearChosenPhoto();
+      closeLogSheet();
+      showToast("Saved. It'll be logged when you're back online.");
       logToLastWeek = false;
       logWeekCurrentBtn.classList.add("log-week-btn--active");
       logWeekLastBtn.classList.remove("log-week-btn--active");
@@ -3630,8 +3568,11 @@ form.addEventListener("submit", async (event) => {
     const note =
       from === "library" ? "The last time you logged this. Change anything that's different."
       : from === "database" ? "Published figures. Set the amount, then log it."
+      // An estimate that didn't come back has no figure to be "off".
+      : (preview.items ?? []).every((item) => item.kcal == null) ? "No figure came back. Put one in, or log it and fill it in later."
       : "Change anything that's off, then log it.";
 
+    closeLogSheet();
     // Nothing is in the diary yet — the sheet is where it gets saved, and it
     // carries the "log to last week" choice with it so the form can reset.
     openConfirmSheet({
@@ -4455,11 +4396,7 @@ exercisePhotoInput.addEventListener("change", () => {
 });
 
 // ── Exercise form toggle ───────────────────────────────────────────────────
-exerciseToggle.addEventListener("click", () => {
-  const hidden = exerciseForm.hidden;
-  exerciseForm.hidden = !hidden;
-  exerciseToggle.innerHTML = hidden ? `${ICONS.x} Cancel` : `${ICONS.plus} Log exercise`;
-});
+exerciseToggle.addEventListener("click", () => openLogSheet({ mode: "exercise", focus: true }));
 
 // ── Exercise form submit ───────────────────────────────────────────────────
 exerciseForm.addEventListener("submit", async (event) => {
@@ -4484,9 +4421,10 @@ exerciseForm.addEventListener("submit", async (event) => {
     if (!res.ok) throw new Error("Failed to log exercise.");
     exerciseForm.reset();
     exercisePhotoStatus.textContent = "Add a screenshot (optional)";
-    exerciseForm.hidden = true;
-    exerciseToggle.innerHTML = `${ICONS.plus} Log exercise`;
-    loadWeek();
+    closeLogSheet();
+    haptic();
+    showToast("Exercise logged");
+    await refreshCurrentView();
   } catch (error) {
     exerciseError.textContent = error.message;
     exerciseError.hidden = false;
@@ -5728,8 +5666,7 @@ function openProductSheet(product) {
       return;
     }
     textInput.value = name;
-    navTo("today");
-    textInput.focus();
+    openLogSheet({ focus: true });
     showToast("Not in the food database — check the description and tap Log it.");
     return;
   }
@@ -5895,7 +5832,7 @@ function renderFoodLibrary(foods) {
       foodAllList.appendChild(emptyState(
         ICONS.utensils,
         "Your foods collect here",
-        "Everything you log is remembered with its figures, so the second time is one tap from Quick add.",
+        "Everything you log is remembered with its figures, so the second time is one tap.",
       ));
     }
     foodAllMore.hidden = true;
@@ -6360,6 +6297,10 @@ async function loadWeighIns() {
     if (!res.ok) throw new Error();
     weighIns = await res.json();
     renderStats();
+    // The goal bar is measured from the first weigh-in. The summary that
+    // draws it is a separate request, and when that one landed first the bar
+    // sat at nought for good.
+    if (lastGoalProjection !== undefined) renderGoalProgress(lastGoalProjection);
   } catch {
     weighinError.textContent = "Couldn't load your weigh-ins — please try again.";
     weighinError.hidden = false;
@@ -6610,7 +6551,10 @@ function renderStatsSummary(data) {
   renderGoalProgress(data.goalProjection);
 }
 
+let lastGoalProjection;
+
 function renderGoalProgress(projection) {
+  lastGoalProjection = projection;
   if (!projection) {
     goalProgress.hidden = true;
     return;
@@ -7182,7 +7126,7 @@ async function loadInsights() {
 }
 
 /** Enough to be worth reading, short enough to scroll past. */
-const INSIGHTS_SHOWN = 3;
+const INSIGHTS_SHOWN = 2;
 
 function renderInsights(data) {
   const insights = data.insights ?? [];
@@ -7291,7 +7235,8 @@ function renderBalanceTrend(data, animate = true) {
 
   const box = measureChart(balanceTrendChart);
   if (!box) return; // hidden (e.g. a background Stats tab) — re-rendered when it becomes visible
-  const { w, h } = box;
+  const { w, h: fullH } = box;
+  const h = fullH - 14; // the dates have the strip underneath
 
   const allValues = plotDays.flatMap((d) => [d.kcalIn, d.kcalOut]).filter((v) => v !== null);
   const min = Math.min(...allValues);
@@ -7357,8 +7302,15 @@ function renderBalanceTrend(data, animate = true) {
     )
     .join("");
 
+  const lastIndex = plotDays.length - 1;
+  const dates = chartDateLabels(
+    [0, ...(lastIndex >= 4 ? [Math.round(lastIndex / 2)] : []), lastIndex].map((i) => ({ x: xFor(i), date: plotDays[i].date })),
+    w,
+    fullH - 3,
+  );
+
   balanceTrendChart.innerHTML =
-    `${gridlines}${labels}` +
+    `${gridlines}${labels}${dates}` +
     `<path d="${smoothPathD(inPoints)}" class="balance-trend-line balance-trend-line--in chart-draw" />` +
     `<path d="${smoothPathD(outPoints)}" class="balance-trend-line balance-trend-line--out chart-draw" />` +
     dots(inPoints, "chart-dot--in") +
@@ -7763,7 +7715,45 @@ function weighinPointTooltip(entry) {
   return `${label} · ${sign}${kgToDisplay(Math.abs(deltaKg))} ${weightUnit()}`;
 }
 
+/**
+ * The dates under a line chart: both ends, and the middle when there's room.
+ * A trend with no dates on it is a shape, not a trend.
+ */
+function chartDateLabels(ticks, w, y) {
+  return ticks
+    .map(({ x, date }, i) => {
+      const anchor = i === ticks.length - 1 ? "end" : i === 0 ? "start" : "middle";
+      const at = anchor === "end" ? w : x;
+      const text = dateFmt.format(new Date(`${date}T00:00:00`));
+      return `<text x="${at.toFixed(1)}" y="${y}" text-anchor="${anchor}" class="weighin-chart-label">${escapeAttr(text)}</text>`;
+    })
+    .join("");
+}
+
+// How far back the weight line goes. 0 is all of it.
+let weighinRangeDays = 90;
+const weighinRangeBtns = document.querySelectorAll("[data-weighin-range]");
+weighinRangeBtns.forEach((btn) =>
+  btn.addEventListener("click", () => {
+    weighinRangeDays = Number(btn.dataset.weighinRange);
+    haptic();
+    renderWeighinChart();
+  }),
+);
+
+/** The weigh-ins inside the chosen range, or all of them if too few are. */
+function weighinsInRange() {
+  const since = toDateInputValue(new Date(Date.now() - weighinRangeDays * 24 * 60 * 60 * 1000));
+  const recent = weighinRangeDays === 0 ? weighIns : weighIns.filter((entry) => entry.date >= since);
+  return recent.length < 2 ? null : recent;
+}
+
 function renderWeighinChart(animate = true) {
+  for (const btn of weighinRangeBtns) {
+    const active = Number(btn.dataset.weighinRange) === weighinRangeDays;
+    btn.classList.toggle("granularity-btn--active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  }
   if (weighIns.length < 2) {
     weighinChartCard.hidden = true;
     weighinChart.innerHTML = "";
@@ -7774,8 +7764,15 @@ function renderWeighinChart(animate = true) {
   const box = measureChart(weighinChart);
   if (!box) return; // hidden (e.g. a background Stats tab) — re-rendered when it becomes visible
 
-  const { w, h } = box;
-  const weights = weighIns.map((entry) => entry.weightKg);
+  const { w, h: fullH } = box;
+  const shown = weighinsInRange();
+  if (!shown) {
+    weighinChart.innerHTML =
+      `<text x="${w / 2}" y="${fullH / 2}" text-anchor="middle" class="weighin-chart-label weighin-chart-empty">Not enough weigh-ins in the last ${weighinRangeDays} days</text>`;
+    return;
+  }
+  const h = fullH - 14; // the dates have the strip underneath
+  const weights = shown.map((entry) => entry.weightKg);
   const min = Math.min(...weights);
   const max = Math.max(...weights);
   const range = max - min || 1;
@@ -7786,9 +7783,13 @@ function renderWeighinChart(animate = true) {
   const padY = 18;
 
   const yFor = (kg) => h - padY - ((kg - min) / range) * (h - padY * 2);
-  const xFor = (i) => padLeft + (i / (weighIns.length - 1)) * (w - padLeft - padRight);
+  // Placed by date rather than by turn, so a fortnight without the scales
+  // looks like a fortnight.
+  const times = shown.map((entry) => new Date(`${entry.date}T00:00:00`).getTime());
+  const span = times[times.length - 1] - times[0] || 1;
+  const xFor = (i) => padLeft + ((times[i] - times[0]) / span) * (w - padLeft - padRight);
 
-  const points = weighIns.map((entry, i) => ({ x: xFor(i), y: yFor(entry.weightKg) }));
+  const points = shown.map((entry, i) => ({ x: xFor(i), y: yFor(entry.weightKg) }));
 
   const animateCls = animate ? " chart-animate" : "";
   const gradientId = "weighin-area-gradient";
@@ -7804,7 +7805,7 @@ function renderWeighinChart(animate = true) {
     .map(
       (p, i) =>
         `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="9" class="chart-hit has-tooltip"` +
-        ` tabindex="0" data-tooltip="${escapeAttr(weighinPointTooltip(weighIns[i]))}" />`,
+        ` tabindex="0" data-tooltip="${escapeAttr(weighinPointTooltip(shown[i]))}" />`,
     )
     .join("");
 
@@ -7821,11 +7822,22 @@ function renderWeighinChart(animate = true) {
     )
     .join("");
 
+  const middle = toDateInputValue(new Date(times[0] + span / 2));
+  const dates = chartDateLabels(
+    [
+      { x: padLeft, date: shown[0].date },
+      ...(span > 6 * 24 * 60 * 60 * 1000 ? [{ x: padLeft + (w - padLeft - padRight) / 2, date: middle }] : []),
+      { x: w, date: shown[shown.length - 1].date },
+    ],
+    w,
+    fullH - 3,
+  );
+
   weighinChart.innerHTML =
     `<defs><linearGradient id="${gradientId}" x1="0" y1="0" x2="0" y2="1">` +
     `<stop offset="0%" stop-color="var(--pitch)" stop-opacity="0.22" />` +
     `<stop offset="100%" stop-color="var(--pitch)" stop-opacity="0" /></linearGradient></defs>` +
-    `${gridlines}${labels}` +
+    `${gridlines}${labels}${dates}` +
     `<path d="${areaD}" fill="url(#${gradientId})" class="chart-area${animateCls}" />` +
     `<path d="${smoothPathD(points)}" class="weighin-chart-line chart-draw" />` +
     circles +
@@ -7934,28 +7946,10 @@ weighinForm.addEventListener("submit", async (e) => {
 
   weighinSave.disabled = true;
   try {
-    const payload = { date, weightKg: displayToKg(rawWeight) };
-    let res;
-    try {
-      res = await fetch("/api/weigh-ins", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-    } catch (error) {
-      // Scales live in bathrooms, which is where signal goes to die.
-      if (!isNetworkFailure(error)) throw error;
-      await enqueue({ kind: "weighIn", payload });
-      weighinDate.value = todayDateValue();
-      weighinWeight.value = "";
-      return;
-    }
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      throw new Error(typeof body.error === "string" ? body.error : "Couldn't save that weigh-in.");
-    }
+    const queued = await saveWeighIn({ date, weightKg: displayToKg(rawWeight) });
     weighinDate.value = todayDateValue();
     weighinWeight.value = "";
+    if (queued) return;
     await loadWeighIns();
     // Pace-vs-goal depends on weigh-in data too, so it needs refreshing
     // alongside the list rather than only once when the screen opens.
@@ -7969,6 +7963,26 @@ weighinForm.addEventListener("submit", async (e) => {
 });
 
 statsBack.addEventListener("click", () => navTo("today"));
+
+/** Saves a weigh-in. True when there was no signal and it is queued instead. */
+async function saveWeighIn(payload) {
+  let res;
+  try {
+    res = await fetch("/api/weigh-ins", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    // Scales live in bathrooms, which is where signal goes to die.
+    if (!isNetworkFailure(error)) throw error;
+    await enqueue({ kind: "weighIn", payload });
+    return true;
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof body.error === "string" ? body.error : "Couldn't save that weigh-in.");
+  return false;
+}
 
 // ── Bottom tab bar ──────────────────────────────────────────────────────────
 // One function owns which screen is showing, rather than each screen's own
@@ -8101,7 +8115,8 @@ const TAB_SCREENS = {
 
 let currentTab = "today";
 
-function navTo(target) {
+/** `date` is for the Today tab only: the earlier day to arrive on. */
+function navTo(target, { date = null } = {}) {
   if (!TAB_SCREENS[target]) return;
 
   // A selection belongs to the list it was made in. Carrying it to another
@@ -8137,7 +8152,7 @@ function navTo(target) {
   // back from there, not a place you get stuck after switching tabs.
   if (target === "today") {
     if (previous !== "today") {
-      todayViewDate = null;
+      todayViewDate = date;
       ringIntroPending = true;
     }
     loadToday();
@@ -8184,7 +8199,7 @@ const quickAddCard = document.getElementById("quick-add");
 const quickAddChips = document.getElementById("quick-add-chips");
 const quickAddError = document.getElementById("quick-add-error");
 const quickAddManage = document.getElementById("quick-add-manage");
-const quickAddToggle = document.getElementById("quick-add-toggle");
+const quickAddTitle = document.getElementById("quick-add-title");
 const quickAddLogBtn = document.getElementById("quick-add-log");
 const quickAddHint = document.getElementById("quick-add-hint");
 
@@ -8194,15 +8209,6 @@ const quickAddHint = document.getElementById("quick-add-hint");
 // something twice by tapping again, then reach for the Log button underneath
 // and add it a third time. Selecting is now free; only the button writes.
 const quickAddSelection = new Map();
-
-// The panel stays shut until asked for — it was competing with the thing
-// people came to the screen to do, which is type what they ate.
-function setQuickAddOpen(open) {
-  quickAddCard.hidden = !open;
-  quickAddToggle.setAttribute("aria-expanded", String(open));
-}
-
-quickAddToggle.addEventListener("click", () => setQuickAddOpen(quickAddCard.hidden));
 
 const QUICK_ADD_FOODS = 6;
 
@@ -8227,9 +8233,9 @@ async function loadQuickAdd() {
     const foods = await foodsRes.json();
     renderQuickAdd(meals, foods);
   } catch {
-    // A failed quick-add strip shouldn't shout — the form below still works.
-    setQuickAddOpen(false);
-    quickAddToggle.hidden = true;
+    // A failed quick-add strip shouldn't shout — the form above still works.
+    quickAddCard.hidden = true;
+    logLauncherUsual.hidden = true;
   }
 }
 
@@ -8240,25 +8246,16 @@ function renderQuickAdd(meals, foods) {
   quickAddSelection.clear();
   renderQuickAddLogButton();
 
-  // Favourites first, then whatever has been logged most — a food starred on
-  // purpose is a stronger signal than one that merely recurs.
-  const byUse = [...foods].sort((a, b) => {
-    if (a.favorite !== b.favorite) return a.favorite ? -1 : 1;
-    return b.count - a.count;
-  });
+  // What's usually eaten at about this time first — at seven in the evening
+  // the porridge you have every morning is no help. Then favourites, then
+  // whatever has been logged most, which is all there is to go on for someone
+  // who hasn't logged at this hour before.
+  const habit = (f) => (f.usualNow >= 2 ? f.usualNow : 0);
+  const byUse = [...foods].sort(
+    (a, b) => habit(b) - habit(a) || Number(b.favorite) - Number(a.favorite) || b.count - a.count,
+  );
   const topFoods = byUse.slice(0, QUICK_ADD_FOODS);
-
-  for (const meal of meals) {
-    quickAddChips.appendChild(
-      quickChip({
-        key: `meal:${meal.id}`,
-        label: meal.name,
-        sub: meal.kind === "recipe" ? portionSubtitle(meal) : `${meal.items.length} items`,
-        kind: "meal",
-        log: () => logSavedMeal(meal),
-      }),
-    );
-  }
+  quickAddTitle.textContent = topFoods.some((f) => habit(f) > 0) ? "Usual around now" : "Your usuals";
 
   for (const food of topFoods) {
     quickAddChips.appendChild(
@@ -8273,11 +8270,20 @@ function renderQuickAdd(meals, foods) {
     );
   }
 
-  // Nothing to add again yet means no button at all, rather than a button
-  // that opens an empty panel.
-  const hasChips = quickAddChips.childElementCount > 0;
-  quickAddToggle.hidden = !hasChips;
-  if (!hasChips) setQuickAddOpen(false);
+  for (const meal of meals) {
+    quickAddChips.appendChild(
+      quickChip({
+        key: `meal:${meal.id}`,
+        label: meal.name,
+        sub: meal.kind === "recipe" ? portionSubtitle(meal) : `${meal.items.length} items`,
+        kind: "meal",
+        log: () => logSavedMeal(meal),
+      }),
+    );
+  }
+
+  quickAddCard.hidden = quickAddChips.childElementCount === 0;
+  renderLauncherUsual(topFoods);
 }
 
 function portionSubtitle(meal) {
@@ -8288,6 +8294,7 @@ function quickChip({ key, label, sub, kind, favorite, log }) {
   const chip = document.createElement("button");
   chip.type = "button";
   chip.className = `quick-chip quick-chip--${kind}`;
+  chip.dataset.key = key;
   chip.setAttribute("aria-pressed", "false");
 
   if (favorite) {
@@ -8395,6 +8402,8 @@ quickAddLogBtn.addEventListener("click", async () => {
   quickAddLogBtn.disabled = false;
   renderQuickAddLogButton();
 
+  // Nothing left picked and nothing failed: the sheet has done its job.
+  if (failed.length === 0 && quickAddSelection.size === 0) closeLogSheet();
   if (failed.length > 0) {
     showQuickAddError(`Couldn't log ${listToSentence(failed)} — please try again.`);
   }
@@ -8456,7 +8465,7 @@ async function logSavedMeal(meal) {
 }
 
 quickAddManage.addEventListener("click", () => {
-  setQuickAddOpen(false);
+  closeLogSheet();
   navTo("food-library");
 });
 
@@ -8607,10 +8616,14 @@ function renderMealRow(meal) {
   info.append(name, meta, itemsLine);
 
   const actions = document.createElement("div");
-  actions.className = "meal-actions";
+  // The same pill and icons as a food's row: it is the same list of the same
+  // actions, and it was four words in four boxes.
+  actions.className = "food-actions";
   const logBtn = document.createElement("button");
   logBtn.type = "button";
-  logBtn.textContent = "+Today";
+  logBtn.className = "food-log-btn";
+  logBtn.innerHTML = `${ICONS.plus}<span>Today</span>`;
+  logBtn.setAttribute("aria-label", `Add ${meal.name} to today`);
   logBtn.addEventListener("click", async () => {
     logBtn.disabled = true;
     try {
@@ -8630,11 +8643,17 @@ function renderMealRow(meal) {
   });
   const editBtn = document.createElement("button");
   editBtn.type = "button";
-  editBtn.textContent = "Edit";
+  editBtn.className = "food-edit-btn";
+  editBtn.innerHTML = ICONS.pencil;
+  editBtn.title = "Edit";
+  editBtn.setAttribute("aria-label", `Edit ${meal.name}`);
   editBtn.addEventListener("click", () => openMealEditor(meal));
   const shareBtn = document.createElement("button");
   shareBtn.type = "button";
-  shareBtn.textContent = "Share";
+  shareBtn.className = "food-edit-btn";
+  shareBtn.innerHTML = ICONS.share;
+  shareBtn.title = "Share";
+  shareBtn.setAttribute("aria-label", `Share ${meal.name}`);
   shareBtn.addEventListener("click", async () => {
     shareBtn.disabled = true;
     try {
@@ -8647,10 +8666,12 @@ function renderMealRow(meal) {
   });
   const delBtn = document.createElement("button");
   delBtn.type = "button";
+  delBtn.className = "food-edit-btn";
   delBtn.innerHTML = ICONS.x;
+  delBtn.title = "Delete";
   delBtn.setAttribute("aria-label", `Delete ${meal.name}`);
   delBtn.addEventListener("click", () => deleteMeal(meal));
-  actions.append(logBtn, editBtn, shareBtn, delBtn);
+  actions.append(editBtn, shareBtn, delBtn, logBtn);
 
   row.append(info, actions);
   return row;
@@ -9383,7 +9404,7 @@ function showEstimateFallback(query) {
   foodSearchEstimate.onclick = () => {
     closeFoodSearch();
     textInput.value = query;
-    navTo("today");
+    openLogSheet();
     // Estimates, rather than putting the words back in the box and leaving
     // the person to press log. Handing it back was the bug: log read the same
     // words as a lookup and reopened this panel, so the one button offering a
@@ -9526,18 +9547,13 @@ function handleLaunchParams() {
 
   if (!action && !shared) return;
 
-  if (shared) {
-    textInput.value = shared;
-    textInput.focus();
-  }
+  if (shared) textInput.value = shared;
 
   if (action === "scan") openScanner();
   else if (action === "weigh") {
-    navTo("stats");
-    document.getElementById("weighin-weight")?.focus();
+    openLogSheet({ mode: "weight", focus: true });
   } else if (action === "log" || shared) {
-    textInput.scrollIntoView({ behavior: "smooth", block: "center" });
-    if (!shared) textInput.focus();
+    openLogSheet({ focus: true });
   }
 
   for (const key of ["action", "title", "text", "url"]) params.delete(key);
@@ -12214,7 +12230,7 @@ function renderMacroToday(today) {
     // being asked most of the time; the gap to the target follows it in
     // brackets rather than replacing it.
     totalEl.textContent = macroTotalText(value, target);
-    deltaEl.textContent = `(${macroDeltaText(progress, target.op)})`;
+    deltaEl.textContent = macroDeltaText(progress, target.op);
     deltaEl.classList.toggle("macro-delta--good", progress.isGood);
     deltaEl.classList.toggle("macro-delta--over", progress.verdict === "over");
     figures.title = `${Math.round(value)}g eaten · target ${describeTarget(key, target)}`;
@@ -12284,7 +12300,7 @@ function renderNutrientToday(today) {
     total.textContent = macroTotalText(value, target, key);
     const delta = document.createElement("span");
     delta.className = "macro-delta";
-    delta.textContent = `(${macroDeltaText(progress, target.op)})`;
+    delta.textContent = macroDeltaText(progress, target.op);
     delta.classList.toggle("macro-delta--good", progress.isGood);
     delta.classList.toggle("macro-delta--over", progress.verdict === "over");
     figures.append(total, delta);
@@ -12500,6 +12516,7 @@ async function saveQuickKcal() {
     if (!res.ok) throw new Error(typeof body.error === "string" ? body.error : "Couldn't save that.");
 
     setModalOpen(quickKcalSheet, false);
+    closeLogSheet();
     textInput.value = "";
     selectedMealTag = null;
     renderMealTagRow();
@@ -14570,7 +14587,7 @@ function renderToday(data) {
 
   if (data.kcal.pendingEntries > 0) {
     const n = data.kcal.pendingEntries;
-    todayPending.textContent = `${n} ${n === 1 ? "entry" : "entries"} couldn't be estimated and isn't counted — tap the pencil on ${n === 1 ? "its" : "each"} row to add kcal.`;
+    todayPending.textContent = `${n} ${n === 1 ? "entry" : "entries"} couldn't be estimated and ${n === 1 ? "isn't" : "aren't"} counted — tap the pencil on ${n === 1 ? "its" : "each"} row to add kcal.`;
     todayPending.hidden = false;
   } else {
     todayPending.hidden = true;
@@ -14658,6 +14675,7 @@ function renderDayNav(data) {
   dayPastNote.hidden = !past;
   form.hidden = false;
   submitBtn.textContent = submitLabel();
+  logLauncherLabel.textContent = past ? `What did you eat on ${todayShortLabel || "that day"}?` : "What did you eat?";
   renderMealTagRow();
   // Water is still today-only: it is a running count for the current day
   // rather than a timestamped entry, so there is nothing to write it onto.
@@ -15166,7 +15184,7 @@ function renderTodayEntries(entries) {
     todayEntryList.appendChild(emptyState(
       ICONS.utensils,
       viewingToday ? "Nothing logged yet today" : "Nothing was logged that day",
-      viewingToday ? "Type what you ate above, or pick from Quick add — it lands here." : "Anything you log now goes on this day.",
+      viewingToday ? "Type what you ate above and it lands here." : "Anything you log now goes on this day.",
     ));
     return;
   }
@@ -15207,6 +15225,170 @@ function renderTodayEntries(entries) {
   }
 }
 
+
+// ── The log sheet ───────────────────────────────────────────────────────────
+//
+// Logging is the thing this app is for, and it used to be a form two screens
+// down one tab. It is a sheet now, over whichever tab you are on: the + beside
+// the tab bar opens it, and so does the box on Today. There is one of each
+// form, so a half-typed meal is still there if you close it and come back.
+
+const logSheet = document.getElementById("log-sheet");
+const logSheetTitle = document.getElementById("log-sheet-title");
+const logFab = document.getElementById("log-fab");
+const logLauncherLabel = document.getElementById("log-launcher-label");
+const logLauncherUsual = document.getElementById("log-launcher-usual");
+const logModeButtons = [...document.querySelectorAll("[data-log-mode]")];
+const logWeightForm = document.getElementById("log-weight-form");
+const logWeightInput = document.getElementById("log-weight");
+const logWeightLast = document.getElementById("log-weight-last");
+const logWeightSave = document.getElementById("log-weight-save");
+const logWeightError = document.getElementById("log-weight-error");
+const LOG_FORMS = { food: form, exercise: exerciseForm, weight: logWeightForm };
+const LOG_FIELDS = { food: textInput, exercise: exerciseText, weight: logWeightInput };
+let logMode = "food";
+// Settles when the usuals on the sheet are the current ones.
+let quickAddReady = Promise.resolve();
+
+function setLogMode(mode) {
+  logMode = mode;
+  for (const [name, el] of Object.entries(LOG_FORMS)) el.hidden = name !== mode;
+  for (const btn of logModeButtons) {
+    const active = btn.dataset.logMode === mode;
+    btn.classList.toggle("stats-tab-btn--active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  }
+  // Only food can be written onto an earlier day; the other two are about now,
+  // so the title doesn't promise a day they won't use.
+  const past = mode === "food" && !viewingToday;
+  logSheetTitle.textContent = past ? `Log to ${todayShortLabel || "that day"}` : "Log to today";
+  if (mode === "weight") void prepareWeightForm();
+}
+
+async function prepareWeightForm() {
+  document.getElementById("log-weight-unit").textContent = weightUnit();
+  logWeightError.hidden = true;
+  if (weighIns.length === 0) await loadWeighIns();
+  const last = weighIns[weighIns.length - 1];
+  logWeightLast.hidden = !last;
+  if (!last) return;
+  logWeightLast.textContent = `Last time: ${kgToDisplay(last.weightKg)} ${weightUnit()} on ${dateFmt.format(new Date(`${last.date}T00:00:00`))}`;
+  logWeightInput.placeholder = String(kgToDisplay(last.weightKg));
+}
+
+/**
+ * Opens it on one of the three. `focus` brings the keyboard up as well, for
+ * the ways in that mean "I'm about to type"; the + doesn't, because on a phone
+ * the keyboard would cover the usuals, which are the faster half of the sheet.
+ */
+function openLogSheet({ mode = "food", focus = false } = {}) {
+  // From any other tab "now" is what's meant. The day Today was last left on
+  // is a leftover, and writing to it would lose the meal down a hole.
+  if (currentTab !== "today" && !viewingToday) {
+    viewingToday = true;
+    submitBtn.textContent = submitLabel();
+    updateLogWeekRow();
+  }
+  formError.hidden = true;
+  exerciseError.hidden = true;
+  setLogMode(mode);
+  if (logSheet.hidden) {
+    setModalOpen(logSheet, true);
+    logSheet.querySelector(".sheet-panel").scrollTop = 0;
+    // What's usual depends on the clock, and the app may have been open since
+    // breakfast.
+    quickAddReady = loadQuickAdd();
+  }
+  if (focus) LOG_FIELDS[mode].focus({ preventScroll: true });
+}
+
+function closeLogSheet() {
+  hideTextSuggestions();
+  setModalOpen(logSheet, false);
+}
+
+for (const btn of logModeButtons) {
+  btn.addEventListener("click", () => {
+    haptic();
+    setLogMode(btn.dataset.logMode);
+  });
+}
+logFab.addEventListener("click", () => {
+  haptic();
+  openLogSheet();
+});
+document.getElementById("log-sheet-close").addEventListener("click", closeLogSheet);
+logSheet.addEventListener("click", (event) => {
+  if (event.target === logSheet) closeLogSheet();
+});
+document.addEventListener("keydown", (event) => {
+  // Whatever is open over the sheet takes the key first.
+  if (event.key !== "Escape" || logSheet.hidden || event.defaultPrevented) return;
+  if (!quickKcalSheet.hidden || !foodSearchCard.hidden || !appDialogEl.hidden) return;
+  closeLogSheet();
+});
+
+document.getElementById("log-launcher-text").addEventListener("click", () => openLogSheet({ focus: true }));
+document.getElementById("log-launcher-scan").addEventListener("click", () => openScanner());
+// The camera button is a label for the form's own camera input, so choosing a
+// picture has to bring up the form it has just filled in.
+photoCameraInput?.addEventListener("change", () => {
+  if (photoInput.files?.length) openLogSheet();
+});
+
+/** The first few usuals, on Today itself: one tap opens the sheet with it picked. */
+function renderLauncherUsual(foods) {
+  logLauncherUsual.innerHTML = "";
+  for (const food of foods.slice(0, 3)) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "log-usual";
+    const name = document.createElement("span");
+    name.className = "log-usual-name";
+    name.textContent = food.label;
+    chip.insertAdjacentHTML("afterbegin", ICONS.plus);
+    chip.append(name);
+    chip.setAttribute("aria-label", `Pick ${food.label} to log`);
+    chip.addEventListener("click", async () => {
+      haptic();
+      openLogSheet();
+      await quickAddReady;
+      const pick = quickAddChips.querySelector(`[data-key="${CSS.escape(`food:${food.labelKey}`)}"]`);
+      if (pick && pick.getAttribute("aria-pressed") !== "true") pick.click();
+      quickAddLogBtn.scrollIntoView({ block: "nearest" });
+    });
+    logLauncherUsual.appendChild(chip);
+  }
+  logLauncherUsual.hidden = logLauncherUsual.childElementCount === 0;
+}
+
+logWeightForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  logWeightError.hidden = true;
+  const raw = Number(logWeightInput.value);
+  if (!Number.isFinite(raw) || raw <= 0) {
+    logWeightError.textContent = "Put your weight in first.";
+    logWeightError.hidden = false;
+    return;
+  }
+  logWeightSave.disabled = true;
+  try {
+    const queued = await saveWeighIn({ date: todayDateValue(), weightKg: displayToKg(raw) });
+    logWeightInput.value = "";
+    closeLogSheet();
+    haptic();
+    showToast(queued ? "Saved. It'll be logged when you're back online." : "Weight saved");
+    if (!queued) {
+      weighIns = [];
+      await refreshCurrentView();
+    }
+  } catch (error) {
+    logWeightError.textContent = error.message;
+    logWeightError.hidden = false;
+  } finally {
+    logWeightSave.disabled = false;
+  }
+});
 
 // Startup. These run last because the constants they reach for are declared
 // throughout this file, and a const is not usable before its own declaration
