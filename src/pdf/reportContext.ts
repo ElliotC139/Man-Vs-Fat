@@ -21,7 +21,7 @@ export async function loadReportContext(
   const startKey = localDayKey(week.startsAt, timeZone);
   const endKey = localDayKey(new Date(week.endsAt.getTime() - 1), timeZone);
 
-  const [user, exercises, weighIns, whoop] = await Promise.all([
+  const [user, exercises, allWeighIns, whoop] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: { dailyCalorieTarget: true, weightKg: true, heightCm: true, ageYears: true, activityLevel: true, sex: true },
@@ -31,7 +31,7 @@ export async function loadReportContext(
       select: { kcalBurned: true },
     }),
     prisma.weighIn.findMany({
-      where: { userId, date: { gte: startKey, lte: endKey } },
+      where: { userId, date: { lte: endKey } },
       orderBy: { date: "asc" },
       select: { date: true, weightKg: true },
     }),
@@ -42,6 +42,17 @@ export async function loadReportContext(
       return null;
     }),
   ]);
+
+  // Up to this week's end and no further, so an old report says what was true.
+  const weighIns = allWeighIns.filter((w) => w.date >= startKey);
+  const first = allWeighIns[0];
+  const last = allWeighIns[allWeighIns.length - 1];
+  const progress = first && last && first !== last
+    ? {
+        lostKg: Math.round((first.weightKg - last.weightKg) * 10) / 10,
+        since: new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "numeric", month: "long" }).format(new Date(`${first.date}T12:00:00Z`)),
+      }
+    : null;
 
   const target = user?.dailyCalorieTarget ?? null;
   const estimate = user ? estimateTdee(user) : null;
@@ -64,5 +75,6 @@ export async function loadReportContext(
       kcal: exercises.reduce((sum, exercise) => sum + (exercise.kcalBurned ?? 0), 0),
     },
     weighIns,
+    progress,
   };
 }

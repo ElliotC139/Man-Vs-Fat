@@ -305,6 +305,11 @@ describe("POST /api/entries/confirm", () => {
     expect((await confirm("", { items: [{ label: "x", kcal: 1 }] })).status).toBe(401);
   });
 
+  it("takes a null day as today, which is how the app says it", async () => {
+    const cookie = await signUp();
+    expect((await confirm(cookie, { items: [{ label: "300 kcal", kcal: 300 }], source: "manual", date: null })).status).toBe(201);
+  });
+
   it("writes exactly what was approved, without re-estimating", async () => {
     const cookie = await signUp();
     const res = await confirm(cookie, {

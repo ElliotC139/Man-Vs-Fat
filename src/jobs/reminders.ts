@@ -4,6 +4,23 @@ import { getLocalParts, localDayKey } from "../matchWeek";
 import { sendToUser } from "../push";
 import { readMealReminders, slotsDueAt } from "../mealReminders";
 import { readMealTagNames } from "../mealTags";
+import { nudgeKind, RETURNING_AFTER_DAYS } from "../journey";
+
+/** Longer than the last nudge anybody gets, so "nothing in here" is settled. */
+const LOOK_BACK_MS = 40 * 24 * 60 * 60 * 1000;
+
+/**
+ * Days since somebody last logged. Someone who never has is counted from
+ * signing up, so a new account that goes nowhere is left alone in time too.
+ */
+function daysQuiet(entries: { timestamp: Date }[], createdAt: Date | undefined, now: Date): number | null {
+  const last = entries.reduce<Date | null>((max, e) => (max === null || e.timestamp > max ? e.timestamp : max), null);
+  const since = last ?? createdAt;
+  if (!since) return null;
+  const at = (d: Date) => Date.parse(`${localDayKey(d, config.TIMEZONE)}T00:00:00Z`);
+  const days = Math.round((at(now) - at(since)) / (24 * 60 * 60 * 1000));
+  return last ? days : Math.max(1, days);
+}
 
 /**
  * The daily "you haven't logged anything today" nudge.
@@ -17,19 +34,13 @@ export async function sendDueReminders(now = new Date()): Promise<number> {
   const localNow = getLocalParts(now, config.TIMEZONE);
   const users = await prisma.user.findMany({
     where: { reminderHour: localNow.hour },
-    select: { id: true },
+    select: { id: true, createdAt: true },
   });
   if (users.length === 0) return 0;
 
-  const today = localDayKey(now, config.TIMEZONE);
-  // A day here is the user's local calendar day, not their match week — the
-  // nudge is about today's logging habit, not the week's total.
-  const dayStart = new Date(now);
-  dayStart.setUTCHours(0, 0, 0, 0);
-  // Widened either side so a timezone offset can't put the local day's early
-  // or late entries outside the window; the day key below is what actually
-  // decides.
-  const windowStart = new Date(dayStart.getTime() - 24 * 60 * 60 * 1000);
+  // Days are the user's local calendar days, not their match week: the nudge
+  // is about today's logging habit, not the week's total.
+  const windowStart = new Date(now.getTime() - LOOK_BACK_MS);
 
   let sent = 0;
   for (const user of users) {
@@ -37,12 +48,13 @@ export async function sendDueReminders(now = new Date()): Promise<number> {
       where: { matchWeek: { userId: user.id }, timestamp: { gte: windowStart } },
       select: { timestamp: true },
     });
-    const loggedToday = recent.some((e) => localDayKey(e.timestamp, config.TIMEZONE) === today);
-    if (loggedToday) continue;
+    const kind = nudgeKind(daysQuiet(recent, user.createdAt, now));
+    if (kind === null) continue;
 
     const delivered = await sendToUser(user.id, {
-      title: "Nothing logged today",
-      body: "A few seconds now beats reconstructing the day tomorrow.",
+      ...(kind === "return"
+        ? { title: "Your diary's still here", body: "Pick up from today. There's nothing to catch up on." }
+        : { title: "Nothing logged today", body: "A few seconds now beats reconstructing the day tomorrow." }),
       tag: "daily-reminder",
     });
     if (delivered > 0) sent += 1;
@@ -70,16 +82,11 @@ export async function sendDueMealReminders(now = new Date()): Promise<number> {
   // reminder at all is small enough that reading it beats four more columns.
   const candidates = await prisma.user.findMany({
     where: { mealReminders: { not: null } },
-    select: { id: true, mealReminders: true, mealTagNames: true },
+    select: { id: true, mealReminders: true, mealTagNames: true, createdAt: true },
   });
 
   const today = localDayKey(now, config.TIMEZONE);
-  const dayStart = new Date(now);
-  dayStart.setUTCHours(0, 0, 0, 0);
-  // Widened either side for the same reason the daily nudge widens it: a
-  // timezone offset can push the local day's edges outside a UTC window, and
-  // the day key below is what actually decides.
-  const windowStart = new Date(dayStart.getTime() - 24 * 60 * 60 * 1000);
+  const windowStart = new Date(now.getTime() - LOOK_BACK_MS);
 
   let sent = 0;
   for (const user of candidates) {
@@ -90,6 +97,10 @@ export async function sendDueMealReminders(now = new Date()): Promise<number> {
       where: { matchWeek: { userId: user.id }, timestamp: { gte: windowStart } },
       select: { timestamp: true, mealType: true },
     });
+    // Three meals a day of "not logged" to somebody who has stopped is the
+    // quickest way to be switched off. The daily nudge does the inviting.
+    const quiet = daysQuiet(recent, user.createdAt, now);
+    if (quiet !== null && quiet >= RETURNING_AFTER_DAYS) continue;
     const loggedToday = recent.filter((e) => localDayKey(e.timestamp, config.TIMEZONE) === today);
 
     const names = readMealTagNames(user.mealTagNames);

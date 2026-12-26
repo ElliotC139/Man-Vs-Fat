@@ -1,592 +1,459 @@
 import path from "node:path";
-import fs from "node:fs";
 import PDFDocument from "pdfkit";
 import type { Entry, MatchWeek } from "@prisma/client";
-import { localDayKey, localDayLabel, localTimeLabel } from "../matchWeek";
+import { localDayKey, localTimeLabel } from "../matchWeek";
 import type { WeekInsights } from "../insights";
-import { buildWeekSummary, type ReportContext, type WeekSummary } from "./weekSummary";
+import { buildWeekSummary, type ReportContext, type SummaryDay, type WeekSummary } from "./weekSummary";
 
 /**
- * The weekly report, in the app's own colours.
+ * The weekly report.
  *
- * These are lifted from public/style.css rather than approximated, because a
- * report that arrives in a slightly different green than the app it came from
- * reads as a document somebody else made. BRAND is the header band and the
- * mark; PITCH is the lighter accent used for totals and the K in the wordmark.
+ * The first page is the app's slab, full size: one number, one sentence, and
+ * the week as bars standing on the bottom edge of the paper. After that, plain
+ * pages on one grid (a narrow column that says what this is, a wide one that
+ * says it) and nothing in a box.
  *
- * The one thing not carried across is the typeface. The app is set in
- * Bricolage Grotesque and Plus Jakarta Sans; PDFKit can only use the fourteen
- * standard PDF fonts unless the .ttf files are committed to this repo, which
- * is a real cost for a document nobody reads for its lettering. Helvetica is the neutral choice
- * and stays until there is a reason to pay for the alternative.
+ * It carries its own typefaces, the app's two, because a report set in
+ * Helvetica looked like a different company had sent it. Both are under the
+ * Open Font License; the files and licences are in ./fonts.
  */
-const BRAND = "#176b3a";
-const PITCH = "#1f9d52";
-const INK = "#0f1417";
-const MUTED = "#6e7b74";
-const HAIRLINE = "#e6ece8";
-const BAND_INK = "#e7f3ec";
-// The summary's own few: a tile ground, the over-target amber, a still-open
-// day's paler green, and the carbs and fat colours from the app's macro bars.
-const SURFACE = "#f2f5f3";
-const AMBER = "#d98a1c";
-const OPEN = "#a8dcbc";
-const GRID = "#e9eeeb";
-const AXIS = "#c5d0ca";
-const CARBS = "#b07a1e";
-const FAT = "#7b8781";
 
-const MARGIN = 56;
+const SLAB = "#0e3b23";
+const CREAM = "#f6f3e9";
+const SAGE = "#a9c6b4";
+const MINT = "#62d68f";
+const MINT_DIM = "#36885a";
+const GOLD = "#ffc53d";
+const PAPER = "#faf8f3";
+const INK = "#141d17";
+const MUTED = "#5f6b63";
+const LINE = "#e4dfd4";
+const GREEN = "#15803d";
+const BRONZE = "#8a5603";
 
-/** The app icon, drawn into the header band. */
-const MARK_PATH = path.join(process.cwd(), "public", "icons", "icon-192.png");
+const FONT_DIR = path.join(process.cwd(), "src", "pdf", "fonts");
+const FONTS = {
+  display: "bricolage-grotesque-700.ttf",
+  heading: "bricolage-grotesque-600.ttf",
+  body: "plus-jakarta-sans-400.ttf",
+  strong: "plus-jakarta-sans-600.ttf",
+} as const;
 
-function formatDateRange(week: MatchWeek, timeZone: string): string {
-  const fmt = new Intl.DateTimeFormat("en-GB", { timeZone, day: "numeric", month: "long", year: "numeric" });
-  const endDisplay = new Date(week.endsAt.getTime() - 1000); // last instant actually inside the week
-  return `${fmt.format(week.startsAt)} – ${fmt.format(endDisplay)}`;
-}
+const MARGIN = 48;
+/** The narrow column, and where the wide one starts. */
+const ASIDE = 142;
+const MAIN_X = MARGIN + ASIDE + 18;
+const PAGE_TOP = 58;
+const PAGE_BOTTOM = 842 - 66;
 
-function drawHeader(doc: PDFKit.PDFDocument, week: MatchWeek, timeZone: string) {
-  const pageWidth = doc.page.width;
-  const bandHeight = 104;
-
-  doc.rect(0, 0, pageWidth, bandHeight).fill(BRAND);
-
-  // The mark itself, not an approximation of it. If the file is missing — a
-  // trimmed image, a build that didn't copy public/ — the report still has to
-  // arrive, so the failure costs a logo and nothing else.
-  let textX = MARGIN;
-  try {
-    if (fs.existsSync(MARK_PATH)) {
-      doc.image(MARK_PATH, MARGIN, 26, { width: 34, height: 34 });
-      textX = MARGIN + 46;
-    }
-  } catch {
-    // Header without a mark. Still a report.
-  }
-
-  // "QuicKcals" the same way the app draws its wordmark: "Quic" carries the
-  // weight, and the K and "cals" step back out of it — bolding the whole
-  // word makes the join the loudest thing in the name. The K keeps the
-  // colour, because it is still the K the app's mark is built from.
-  //
-  // Three runs on one line: PDFKit continues where the last text ended when
-  // `continued` is set, so the spacing is the font's own.
-  doc
-    .font("Helvetica-Bold")
-    .fontSize(23)
-    .fillColor("#ffffff")
-    .text("Quic", textX, 28, { continued: true })
-    .font("Helvetica")
-    .fillColor(PITCH)
-    .text("K", { continued: true })
-    .fillColor("#ffffff")
-    .text("cals");
-
-  doc
-    .font("Helvetica")
-    .fontSize(11)
-    .fillColor(BAND_INK)
-    .text("Your week", textX, 60);
-
-  // The dates sit right-aligned against the band's other edge, so the header
-  // reads as one line of masthead rather than a stack in the top-left corner.
-  doc
-    .font("Helvetica-Bold")
-    .fontSize(12)
-    .fillColor("#ffffff")
-    .text(formatDateRange(week, timeZone), pageWidth / 2, 62, {
-      width: pageWidth / 2 - MARGIN,
-      align: "right",
-    });
-
-  doc.y = bandHeight + 30;
-  doc.x = MARGIN;
-  doc.fillColor(INK);
+type Doc = PDFKit.PDFDocument;
+type FontName = keyof typeof FONTS;
+interface TextOptions {
+  font?: FontName;
+  size: number;
+  colour?: string;
+  width?: number;
+  align?: "left" | "right" | "center";
+  tracking?: number;
+  leading?: number;
 }
 
 /**
- * The same line on the foot of every page: where it came from, and where you
- * are in it. Drawn at the end over buffered pages, because the page count is
- * not knowable until the last entry has been laid out.
+ * Text the typeface can actually draw.
+ *
+ * People name food how they like, in emoji and in Polish. An accent the font
+ * lacks falls back to its plain letter and anything else is left out, rather
+ * than printing the little empty box that says nobody checked.
  */
-function drawFooters(doc: PDFKit.PDFDocument) {
-  const range = doc.bufferedPageRange();
-  for (let i = range.start; i < range.start + range.count; i += 1) {
-    doc.switchToPage(i);
-
-    // The footer sits below the bottom margin, and PDFKit reacts to text
-    // placed past the margin by starting a new page — which then gets its own
-    // footer, and so on. A four-page report came out as six with four blank.
-    // Dropping the margin for the duration is the documented way to write
-    // into that band on purpose.
-    doc.page.margins.bottom = 0;
-
-    const y = doc.page.height - 38;
-
-    doc
-      .moveTo(MARGIN, y - 10)
-      .lineTo(doc.page.width - MARGIN, y - 10)
-      .strokeColor(HAIRLINE)
-      .lineWidth(1)
-      .stroke();
-
-    doc
-      .font("Helvetica")
-      .fontSize(8.5)
-      .fillColor(MUTED)
-      .text("quickcals.com", MARGIN, y, { width: 200, lineBreak: false });
-
-    doc
-      .font("Helvetica")
-      .fontSize(8.5)
-      .fillColor(MUTED)
-      .text(`Page ${i - range.start + 1} of ${range.count}`, doc.page.width - MARGIN - 200, y, {
-        width: 200,
-        align: "right",
-        lineBreak: false,
-      });
-  }
+function printable(doc: Doc, text: string): string {
+  const face = (doc as unknown as { _font: { font: { hasGlyphForCodePoint?: (c: number) => boolean } } })._font.font;
+  const has = (ch: string) => face.hasGlyphForCodePoint?.(ch.codePointAt(0)!) ?? true;
+  return [...text]
+    .map((ch) => (has(ch) ? ch : [...ch.normalize("NFKD")].filter(has).join("")))
+    .join("")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-function ensureSpace(doc: PDFKit.PDFDocument, needed: number) {
-  const bottom = doc.page.height - doc.page.margins.bottom;
-  if (doc.y + needed > bottom) {
-    doc.addPage();
-    doc.y = MARGIN;
-    doc.x = MARGIN;
-  }
+/** Draws text at a point and returns the y underneath it. Never starts a page. */
+function write(doc: Doc, text: string, x: number, y: number, o: TextOptions): number {
+  doc.font(o.font ?? "body").fontSize(o.size).fillColor(o.colour ?? INK);
+  const options = {
+    width: o.width,
+    align: o.align,
+    characterSpacing: o.tracking ?? 0,
+    lineGap: o.leading ?? 0,
+    lineBreak: o.width !== undefined,
+  };
+  const clean = printable(doc, text);
+  doc.text(clean, x, y, options);
+  return y + (o.width === undefined ? doc.currentLineHeight(true) : doc.heightOfString(clean, options));
 }
 
-interface Macros {
-  protein: number;
-  carbs: number;
-  fat: number;
+function widthOf(doc: Doc, text: string, font: FontName, size: number, tracking = 0): number {
+  return doc.font(font).fontSize(size).widthOfString(text, { characterSpacing: tracking });
 }
 
-/** Whether there is enough here to be worth a line. */
-function hasMacros(m: Macros): boolean {
-  return m.protein + m.carbs + m.fat >= 1;
-}
+const num = (value: number): string => Math.round(value).toLocaleString("en-GB");
 
-function macroText(m: Macros): string {
-  return `P ${Math.round(m.protein)}g   ·   C ${Math.round(m.carbs)}g   ·   F ${Math.round(m.fat)}g`;
-}
-
-function kcalText(kcal: number | null): string {
-  return kcal === null ? "—" : `${kcal.toLocaleString("en-GB")} kcal`;
-}
-
-interface DayGroup {
-  dayKey: string;
-  label: string;
-  entries: Entry[];
-}
-
-function groupByLocalDay(entries: Entry[], timeZone: string): DayGroup[] {
-  const groups = new Map<string, DayGroup>();
-  for (const entry of entries) {
-    const dayKey = localDayKey(entry.timestamp, timeZone);
-    let group = groups.get(dayKey);
-    if (!group) {
-      group = { dayKey, label: localDayLabel(entry.timestamp, timeZone), entries: [] };
-      groups.set(dayKey, group);
-    }
-    group.entries.push(entry);
-  }
-  return [...groups.values()].sort((a, b) => a.dayKey.localeCompare(b.dayKey));
-}
-
-/** 9,840 — the way the app writes a figure. */
-function num(value: number): string {
-  return Math.round(value).toLocaleString("en-GB");
-}
-
-/** +320 / –1,240. An en dash, because the standard PDF fonts have no minus sign. */
+/** +0.4 / \u22121.2, with a real minus. */
 function signed(value: number, digits = 0): string {
   const text = Math.abs(value).toLocaleString("en-GB", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-  if (value > 0) return `+${text}`;
-  if (value < 0) return `\u2013${text}`;
-  return text;
+  return value > 0 ? `+${text}` : value < 0 ? `\u2212${text}` : text;
 }
 
-/** 5½ — a boundary Monday counts as half a day, here as in the app. */
+/** 5\u00bd \u2014 a boundary Monday counts as half a day, here as in the app. */
 function dayCount(days: number): string {
   const whole = Math.floor(days);
-  const half = days - whole >= 0.5;
-  const text = half ? `${whole === 0 ? "" : whole}\u00bd` : `${whole}`;
-  return `${text} day${days === 1 ? "" : "s"}`;
+  const text = days - whole >= 0.5 ? `${whole === 0 ? "" : whole}\u00bd` : `${whole}`;
+  return `${text} ${days === 1 ? "day" : "days"}`;
 }
 
-interface Tile {
-  label: string;
-  value: string;
-  sub: string;
-  colour?: string;
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** "21 \u2013 28 December 2026", saying the month and year only as often as it must. */
+function dateRange(week: MatchWeek, timeZone: string): string {
+  const parts = (date: Date) => {
+    const get = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-GB", { timeZone, ...options }).format(date);
+    return { day: get({ day: "numeric" }), month: get({ month: "long" }), year: get({ year: "numeric" }) };
+  };
+  const from = parts(week.startsAt);
+  const to = parts(new Date(week.endsAt.getTime() - 1000)); // the last instant inside the week
+  const start = from.year !== to.year ? `${from.day} ${from.month} ${from.year}` : from.month !== to.month ? `${from.day} ${from.month}` : from.day;
+  return `${start} \u2013 ${to.day} ${to.month} ${to.year}`;
 }
 
-function summaryTiles(s: WeekSummary): Tile[] {
-  const tiles: Tile[] = [
-    { label: "EATEN", value: num(s.totalKcal), sub: `kcal \u00b7 ${dayCount(s.daysLogged)}` },
-    { label: "DAILY AVERAGE", value: num(s.dailyAverage), sub: "kcal a day" },
-  ];
-  if (s.balance !== null) {
-    const label = s.usesMeasured ? "VS BURN" : s.reference?.kind === "target" ? "VS TARGET" : "VS ESTIMATE";
-    tiles.push({
-      label,
-      value: signed(s.balance),
-      sub: s.under + s.over > 0 ? `${s.under} under \u00b7 ${s.over} over` : "so far",
-      colour: s.balance <= 0 ? BRAND : AMBER,
-    });
+const againstName = (s: WeekSummary): string =>
+  s.usesMeasured ? "what you burned" : s.reference?.kind === "target" ? "your target" : "your estimated burn";
+
+/** The week in a sentence or two. States what happened; the reader can do the judging. */
+function verdict(s: WeekSummary): string {
+  const sentences: string[] = [];
+  if (s.balance !== null) sentences.push(`${num(Math.abs(s.balance))} kcal ${s.balance <= 0 ? "under" : "over"} ${againstName(s)}.`);
+  const counts = [s.under ? `${plural(s.under, "day")} under` : "", s.over ? `${s.under ? s.over : plural(s.over, "day")} over` : ""].filter(Boolean);
+  // Both Mondays are in here, so a full week can count eight. "Every day" is
+  // what that means, and doesn't sit oddly beside "over 7 days".
+  const clean = s.under > 1 && s.over === 0 && !s.days.some((day) => day.verdict === "light" || day.verdict === "none");
+  if (clean) sentences.push("Every day under.");
+  else if (counts.length > 0) sentences.push(`${counts.join(", ")}.`);
+  return sentences.join(" ");
+}
+
+function wordmark(doc: Doc, x: number, y: number, size: number, ink: string, accent: string) {
+  let at = x;
+  for (const [text, colour] of [["Quic", ink], ["K", accent], ["cals", ink]] as const) {
+    write(doc, text, at, y, { font: "display", size, colour, tracking: -0.3 });
+    at += widthOf(doc, text, "display", size, -0.3);
   }
-  if (s.exercise.count > 0) {
-    tiles.push({
-      label: "EXERCISE",
-      value: num(s.exercise.kcal),
-      sub: `kcal \u00b7 ${s.exercise.count} session${s.exercise.count === 1 ? "" : "s"}`,
+}
+
+// \u2500\u2500 The cover \u2500\u2500
+
+function drawCover(doc: Doc, week: MatchWeek, s: WeekSummary, context: ReportContext, timeZone: string) {
+  const { width: pageW, height: pageH } = doc.page;
+  const width = pageW - MARGIN * 2;
+  doc.rect(-2, -2, pageW + 4, pageH + 4).fill(SLAB);
+
+  wordmark(doc, MARGIN, 44, 17, CREAM, MINT);
+  write(doc, "Weekly report", MARGIN, 48, { size: 10.5, colour: SAGE, width, align: "right" });
+
+  write(doc, dateRange(week, timeZone), MARGIN, 128, { font: "heading", size: 23, colour: CREAM, tracking: -0.4 });
+
+  if (s.totalKcal === 0) {
+    const y = write(doc, "A quiet week.", MARGIN, 178, { font: "display", size: 74, colour: CREAM, tracking: -2.4, width, leading: -12 });
+    write(
+      doc,
+      `Nothing was logged. The next one starts clean, with nothing to catch up on.${progressLine(context) ? ` ${progressLine(context)}` : ""}`,
+      MARGIN, y + 20, { size: 14, colour: SAGE, width: 380, leading: 4 },
+    );
+    return;
+  }
+
+  // As big as the page allows, whatever the figure: a light week's four digits
+  // and a heavy one's five both run margin to margin or near it.
+  const total = num(s.totalKcal);
+  let size = 176;
+  while (size > 90 && widthOf(doc, total, "display", size, -size * 0.035) > width) size -= 2;
+  write(doc, total, MARGIN - size * 0.035, 156, { font: "display", size, colour: CREAM, tracking: -size * 0.035 });
+
+  let y = 156 + size * 1.13;
+  y = write(doc, `kcal eaten, ${num(s.dailyAverage)} a day over ${dayCount(s.daysLogged)}`, MARGIN, y, { font: "strong", size: 14, colour: CREAM });
+  const line = verdict(s);
+  if (line) y = write(doc, line, MARGIN, y + 7, { size: 12.5, colour: SAGE, width: 420, leading: 3 });
+
+  drawBars(doc, s, y + 62, pageH);
+}
+
+/** Bars standing on the bottom of the paper, a day each, with their name at their foot. */
+function drawBars(doc: Doc, s: WeekSummary, top: number, bottom: number) {
+  const width = doc.page.width - MARGIN * 2;
+  const known = s.days.filter((day) => day.verdict !== "future");
+  const peak = Math.max(1, ...s.days.map((d) => d.kcal), ...known.map((d) => d.against ?? 0));
+  const height = bottom - top;
+  const slot = width / s.days.length;
+  const barW = slot - 7;
+  const yFor = (kcal: number) => bottom - 46 - (kcal / peak) * (height - 46);
+  const FILL: Record<SummaryDay["verdict"], string> = {
+    under: MINT, over: GOLD, light: MINT_DIM, open: MINT_DIM, logged: MINT, none: SLAB, future: SLAB,
+  };
+
+  s.days.forEach((day, i) => {
+    const x = MARGIN + i * slot + 3.5;
+    const centre = { width: slot, align: "center" as const };
+    const has = day.kcal > 0;
+    if (has) {
+      const y = yFor(day.kcal);
+      const r = 8;
+      doc
+        .moveTo(x, bottom).lineTo(x, y + r).quadraticCurveTo(x, y, x + r, y)
+        .lineTo(x + barW - r, y).quadraticCurveTo(x + barW, y, x + barW, y + r).lineTo(x + barW, bottom)
+        .closePath().fill(FILL[day.verdict]);
+    }
+    const mark = day.against !== null && day.verdict !== "future" ? yFor(day.against) : null;
+    if (mark !== null) doc.moveTo(x - 2, mark).lineTo(x + barW + 2, mark).lineWidth(1.8).strokeColor(CREAM).stroke();
+
+    if (has) {
+      // Above the bar, or above the line where the two would collide.
+      const barTop = yFor(day.kcal);
+      const clash = mark !== null && mark < barTop && barTop - mark < 19;
+      write(doc, num(day.kcal), x - 3.5, (clash ? mark : barTop) - 17, { font: "strong", size: 9.5, colour: CREAM, ...centre });
+    }
+    const onBar = has && day.verdict !== "light" && day.verdict !== "open";
+    write(doc, day.weekday, x - 3.5, bottom - 38, { font: "strong", size: 11, colour: onBar ? SLAB : SAGE, ...centre });
+    write(doc, String(day.dayOfMonth), x - 3.5, bottom - 24, { size: 9, colour: onBar ? SLAB : SAGE, ...centre });
+  });
+
+  if (known.some((d) => d.against !== null)) {
+    const label = s.usesMeasured ? "What you burned" : s.reference?.kind === "target" ? `Your target, ${num(s.reference.kcal)}` : `Estimated burn, ${num(s.reference!.kcal)}`;
+    const w = widthOf(doc, label, "body", 9);
+    const x = doc.page.width - MARGIN - w;
+    doc.moveTo(x - 22, top - 34).lineTo(x - 7, top - 34).lineWidth(1.8).strokeColor(CREAM).stroke();
+    write(doc, label, x, top - 40, { size: 9, colour: SAGE });
+  }
+}
+
+// \u2500\u2500 The pages after it \u2500\u2500
+
+function newPage(doc: Doc) {
+  doc.addPage();
+  doc.rect(0, 0, doc.page.width, doc.page.height).fill(PAPER);
+}
+
+function pageTitle(doc: Doc, text: string): number {
+  return write(doc, text, MARGIN, PAGE_TOP, { font: "display", size: 38, tracking: -1.1 }) + 22;
+}
+
+const rule = (doc: Doc, y: number, x = MARGIN, colour = LINE) =>
+  doc.moveTo(x, y).lineTo(doc.page.width - MARGIN, y).lineWidth(0.8).strokeColor(colour).stroke();
+
+interface Figure { value: string; unit?: string; label: string; sub: string; colour?: string }
+
+function progressLine(context: ReportContext): string | null {
+  return context.progress && context.progress.lostKg > 0
+    ? `You're ${context.progress.lostKg.toFixed(1)} kg down since ${context.progress.since}.`
+    : null;
+}
+
+function figures(s: WeekSummary, context: ReportContext): Figure[] {
+  const list: Figure[] = [{ value: num(s.dailyAverage), label: "A day, on average", sub: `kcal over ${dayCount(s.daysLogged)}` }];
+  if (s.balance !== null) {
+    list.push({
+      value: num(Math.abs(s.balance)),
+      label: s.balance <= 0 ? "Under" : "Over",
+      sub: `kcal against ${againstName(s)}`,
+      colour: s.balance <= 0 ? GREEN : BRONZE,
     });
   }
   if (s.weightChangeKg !== null) {
-    tiles.push({ label: "WEIGHT", value: `${signed(s.weightChangeKg, 1)} kg`, sub: `over ${s.weighInCount} weigh-ins` });
-  }
-  return tiles;
-}
-
-/** One sentence saying what the days were measured against, because "over" means nothing without it. */
-function referenceLine(s: WeekSummary): string {
-  const ref = s.reference;
-  if (s.usesMeasured) {
-    return ref
-      ? `Each day is measured against what your tracker says you burned, or your ${num(ref.kcal)} kcal ${
-          ref.kind === "target" ? "target" : "estimate"
-        } where it has no figure.`
-      : "Each day is measured against what your tracker says you burned.";
-  }
-  if (ref?.kind === "target") return `Each day is measured against your ${num(ref.kcal)} kcal daily target.`;
-  if (ref?.kind === "estimate") {
-    return `Each day is measured against an estimated ${num(ref.kcal)} kcal burn, from your height, weight, age and activity.`;
-  }
-  return "Set a daily calorie target in Settings and each day here is measured against it.";
-}
-
-const TILE_H = 64;
-
-function drawTiles(doc: PDFKit.PDFDocument, tiles: Tile[], x: number, y: number, width: number) {
-  const gap = 10;
-  const w = (width - gap * (tiles.length - 1)) / tiles.length;
-  const valueSize = tiles.length >= 5 ? 15 : 17;
-  tiles.forEach((tile, i) => {
-    const tx = x + i * (w + gap);
-    doc.roundedRect(tx, y, w, TILE_H, 9).fill(SURFACE);
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(7)
-      .fillColor(MUTED)
-      .text(tile.label, tx + 11, y + 11, { width: w - 22, lineBreak: false, characterSpacing: 0.5 });
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(valueSize)
-      .fillColor(tile.colour ?? INK)
-      .text(tile.value, tx + 11, y + 24, { width: w - 22, lineBreak: false });
-    doc
-      .font("Helvetica")
-      .fontSize(7.5)
-      .fillColor(MUTED)
-      // One line, always: a height of one line is what makes PDFKit cut it
-      // short with an ellipsis rather than wrap it out of the tile.
-      .text(tile.sub, tx + 11, y + 46, { width: w - 22, height: 9, ellipsis: true });
-  });
-}
-
-/** A step that gives four or five gridlines whatever the week's scale. */
-function gridStep(max: number): number {
-  for (const step of [250, 500, 1000, 1500, 2000, 2500, 5000]) {
-    if (max / step <= 5) return step;
-  }
-  return 10000;
-}
-
-const CHART_PLOT_H = 136;
-const CHART_H = 22 + CHART_PLOT_H + 30;
-
-/**
- * The week as bars, one a day, against the line each day was measured by.
- *
- * Green for a day under, amber for a day over, a paler green for today while
- * it is still going. With a fixed target the line is one dashed rule across
- * the chart; with a tracker each day has its own burn, so each gets its own
- * short rule over its bar.
- */
-function drawChart(doc: PDFKit.PDFDocument, s: WeekSummary, x: number, y: number, width: number) {
-  const lineName = s.usesMeasured ? "Burned" : s.reference?.kind === "target" ? "Target" : "Estimated burn";
-  const hasLine = s.days.some((day) => day.against !== null && day.verdict !== "future");
-
-  doc.font("Helvetica-Bold").fontSize(11).fillColor(INK).text("Calories, day by day", x, y, { lineBreak: false });
-
-  // Legend, right-aligned on the title's line. Nothing measured means no
-  // under or over to explain.
-  const legend: { label: string; draw: (lx: number, ly: number) => void }[] = hasLine
-    ? [
-        { label: "Under", draw: (lx, ly) => doc.roundedRect(lx, ly, 8, 8, 2).fill(PITCH) },
-        { label: "Over", draw: (lx, ly) => doc.roundedRect(lx, ly, 8, 8, 2).fill(AMBER) },
-      ]
-    : [];
-  if (hasLine) {
-    legend.push({
-      label: lineName,
-      draw: (lx, ly) => doc.moveTo(lx, ly + 4).lineTo(lx + 10, ly + 4).lineWidth(1.6).strokeColor(INK).stroke(),
+    list.push({
+      value: signed(s.weightChangeKg, 1), unit: "kg", label: "On the scale this week",
+      sub: `across ${plural(s.weighInCount, "weigh-in")}`, colour: s.weightChangeKg <= 0 ? GREEN : INK,
     });
   }
-  doc.font("Helvetica").fontSize(8);
-  let lx = x + width;
-  for (const item of [...legend].reverse()) {
-    const textW = doc.widthOfString(item.label);
-    lx -= textW;
-    doc.fillColor(MUTED).text(item.label, lx, y + 2, { lineBreak: false });
-    lx -= 13;
-    item.draw(lx, y + 2.5);
-    lx -= 14;
+  if (context.progress && context.progress.lostKg > 0) {
+    list.push({ value: context.progress.lostKg.toFixed(1), unit: "kg", label: "Down in all", sub: `since ${context.progress.since}`, colour: GREEN });
   }
-
-  const gutter = 34;
-  const plotX = x + gutter;
-  const plotW = width - gutter;
-  const plotTop = y + 24;
-  const plotBottom = plotTop + CHART_PLOT_H;
-
-  const peak = Math.max(
-    0,
-    ...s.days.map((day) => day.kcal),
-    ...s.days.filter((day) => day.verdict !== "future").map((day) => day.against ?? 0),
-  );
-  const step = gridStep(peak > 0 ? peak * 1.08 : 2000);
-  const top = Math.max(step, Math.ceil((peak > 0 ? peak * 1.08 : 2000) / step) * step);
-  const yFor = (value: number) => plotBottom - (value / top) * CHART_PLOT_H;
-
-  // Gridlines and their figures.
-  for (let value = 0; value <= top; value += step) {
-    const gy = yFor(value);
-    doc
-      .moveTo(plotX, gy)
-      .lineTo(x + width, gy)
-      .lineWidth(value === 0 ? 1 : 0.6)
-      .strokeColor(value === 0 ? AXIS : GRID)
-      .stroke();
-    doc
-      .font("Helvetica")
-      .fontSize(7)
-      .fillColor(MUTED)
-      .text(num(value), x, gy - 3.5, { width: gutter - 8, align: "right", lineBreak: false });
+  if (s.exercise.count > 0) {
+    list.push({ value: num(s.exercise.kcal), label: "Moving", sub: `kcal over ${plural(s.exercise.count, "session")}` });
   }
-
-  // A fixed target is one line across the whole week, drawn before the bars
-  // so a bar that reaches it sits over it rather than under a dashed rule.
-  if (!s.usesMeasured && hasLine && s.reference) {
-    const ry = yFor(s.reference.kcal);
-    doc.save();
-    doc
-      .moveTo(plotX, ry)
-      .lineTo(x + width, ry)
-      .dash(3, { space: 3 })
-      .lineWidth(1.2)
-      .strokeColor(INK)
-      .stroke();
-    doc.restore();
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(7)
-      .fillColor(INK)
-      .text(`${lineName} ${num(s.reference.kcal)}`, x + width - 120, ry - 10, {
-        width: 120,
-        align: "right",
-        lineBreak: false,
-      });
-  }
-
-  const slot = plotW / Math.max(s.days.length, 1);
-  const barW = Math.min(30, slot * 0.56);
-
-  s.days.forEach((day, i) => {
-    const cx = plotX + i * slot + slot / 2;
-    const bx = cx - barW / 2;
-    const future = day.verdict === "future";
-
-    if (day.kcal > 0) {
-      // Paler only for today while it is still going; a day with nothing to
-      // measure it against is just a bar.
-      const colour = day.verdict === "over" ? AMBER : day.verdict === "open" ? OPEN : PITCH;
-      const h = Math.max(2, (day.kcal / top) * CHART_PLOT_H);
-      const by = plotBottom - h;
-      // Rounded at the top only, as one shape: two overlapping fills leave a
-      // hairline seam where they meet in some viewers.
-      const r = Math.min(4, h / 2, barW / 2);
-      doc
-        .moveTo(bx, plotBottom)
-        .lineTo(bx, by + r)
-        .quadraticCurveTo(bx, by, bx + r, by)
-        .lineTo(bx + barW - r, by)
-        .quadraticCurveTo(bx + barW, by, bx + barW, by + r)
-        .lineTo(bx + barW, plotBottom)
-        .closePath()
-        .fill(colour);
-
-      // The figure sits on a white chip, so a line running through it at
-      // that height can't make it unreadable.
-      const figure = num(day.kcal);
-      doc.font("Helvetica-Bold").fontSize(7);
-      const figureW = doc.widthOfString(figure);
-      doc.rect(cx - figureW / 2 - 2, by - 11, figureW + 4, 9).fill("#ffffff");
-      doc.fillColor(INK).text(figure, cx - slot / 2, by - 10, { width: slot, align: "center", lineBreak: false });
-    } else if (!future) {
-      // A day with nothing logged still has a place on the axis.
-      doc.rect(bx, plotBottom - 2, barW, 2).fill(HAIRLINE);
-    }
-
-    // Each day's own line when a tracker gives each day its own burn.
-    if (s.usesMeasured && day.against !== null && !future) {
-      const ay = yFor(day.against);
-      doc
-        .moveTo(bx - 4, ay)
-        .lineTo(bx + barW + 4, ay)
-        .lineWidth(1.6)
-        .strokeColor(INK)
-        .stroke();
-    }
-
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(8)
-      .fillColor(future ? AXIS : INK)
-      .text(day.weekday, cx - slot / 2, plotBottom + 7, { width: slot, align: "center", lineBreak: false });
-    doc
-      .font("Helvetica")
-      .fontSize(7.5)
-      .fillColor(future ? AXIS : MUTED)
-      .text(String(day.dayOfMonth), cx - slot / 2, plotBottom + 18, { width: slot, align: "center", lineBreak: false });
-  });
+  return list;
 }
 
-const MACRO_H = 52;
+function drawFigures(doc: Doc, list: Figure[], y: number): number {
+  const colW = (doc.page.width - MARGIN * 2) / 2;
+  const rowH = 104;
+  list.forEach((figure, i) => {
+    const x = MARGIN + (i % 2) * colW;
+    const top = y + Math.floor(i / 2) * rowH;
+    if (i % 2 === 0) rule(doc, top);
+    write(doc, figure.label, x, top + 13, { font: "strong", size: 10 });
+    write(doc, figure.value, x - 1, top + 25, { font: "display", size: 44, colour: figure.colour, tracking: -1.5 });
+    if (figure.unit) {
+      write(doc, figure.unit, x + widthOf(doc, figure.value, "display", 44, -1.5) + 5, top + 50, { font: "heading", size: 17, colour: figure.colour });
+    }
+    write(doc, figure.sub, x, top + 78, { size: 9.5, colour: MUTED });
+  });
+  return y + Math.ceil(list.length / 2) * rowH + 8;
+}
 
-/** Where the week's calories came from, as one bar split three ways by energy. */
-function drawMacroSplit(doc: PDFKit.PDFDocument, s: WeekSummary, x: number, y: number, width: number) {
+/** Where the calories came from: three shares, and one bar cut to match. */
+function drawMacros(doc: Doc, s: WeekSummary, y: number): number {
   const parts = [
-    { label: "Protein", grams: s.macros.protein, kcal: s.macros.protein * 4, colour: PITCH },
-    { label: "Carbs", grams: s.macros.carbs, kcal: s.macros.carbs * 4, colour: CARBS },
-    { label: "Fat", grams: s.macros.fat, kcal: s.macros.fat * 9, colour: FAT },
+    { label: "Protein", grams: s.macros.protein, kcal: s.macros.protein * 4, colour: GREEN },
+    { label: "Carbs", grams: s.macros.carbs, kcal: s.macros.carbs * 4, colour: GOLD },
+    { label: "Fat", grams: s.macros.fat, kcal: s.macros.fat * 9, colour: SAGE },
   ];
   const total = parts.reduce((sum, part) => sum + part.kcal, 0);
-  if (total <= 0) return;
+  if (total <= 0) return y;
+  const width = doc.page.width - MARGIN * 2;
 
-  doc.font("Helvetica-Bold").fontSize(11).fillColor(INK).text("Where the calories came from", x, y, { lineBreak: false });
-
-  const barY = y + 19;
+  rule(doc, y);
+  y = write(doc, "Where it came from", MARGIN, y + 14, { font: "heading", size: 17, tracking: -0.3 }) + 12;
   doc.save();
-  doc.roundedRect(x, barY, width, 10, 5).clip();
-  let bx = x;
+  doc.roundedRect(MARGIN, y, width, 18, 9).clip();
+  let x = MARGIN;
   for (const part of parts) {
     const w = (part.kcal / total) * width;
-    doc.rect(bx, barY, w, 10).fill(part.colour);
-    bx += w;
+    doc.rect(x, y, w, 18).fill(part.colour);
+    if (x > MARGIN) doc.rect(x - 1, y, 2, 18).fill(PAPER);
+    x += w;
   }
   doc.restore();
-
-  const colW = width / parts.length;
   parts.forEach((part, i) => {
-    const cx = x + i * colW;
-    const share = Math.round((part.kcal / total) * 100);
-    doc.circle(cx + 4, barY + 24, 3.5).fill(part.colour);
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(8.5)
-      .fillColor(INK)
-      .text(`${part.label} ${share}%`, cx + 12, barY + 20, { continued: true, lineBreak: false })
-      .font("Helvetica")
-      .fillColor(MUTED)
-      .text(`  ${num(part.grams)} g`, { lineBreak: false });
+    const px = MARGIN + (i * width) / 3;
+    write(doc, `${Math.round((part.kcal / total) * 100)}%`, px, y + 27, { font: "display", size: 30, tracking: -1 });
+    doc.circle(px + 3.5, y + 72, 3.5).fill(part.colour);
+    write(doc, `${part.label}, ${num(part.grams)} g`, px + 13, y + 65.5, { size: 9.5, colour: MUTED });
   });
+  return y + 98;
 }
 
-/** The top of page one: the week in a few figures, then the chart, then the macros. */
-function drawWeekSummary(doc: PDFKit.PDFDocument, s: WeekSummary) {
-  const x = MARGIN;
-  const width = doc.page.width - MARGIN * 2;
-  let y = doc.y;
-
-  doc.font("Helvetica-Bold").fontSize(16).fillColor(INK).text("The week at a glance", x, y, { lineBreak: false });
-  y += 22;
-  doc.font("Helvetica").fontSize(9).fillColor(MUTED).text(referenceLine(s), x, y, { width });
-  y = doc.y + 12;
-
-  drawTiles(doc, summaryTiles(s), x, y, width);
-  y += TILE_H + 24;
-
-  drawChart(doc, s, x, y, width);
-  y += CHART_H + 14;
-
-  if (s.macros.protein + s.macros.carbs + s.macros.fat >= 1) {
-    drawMacroSplit(doc, s, x, y, width);
-    y += MACRO_H;
-  }
-
-  if (s.unestimated > 0) {
-    doc
-      .font("Helvetica-Oblique")
-      .fontSize(8.5)
-      .fillColor(MUTED)
-      .text(
-        `${s.unestimated} entr${s.unestimated === 1 ? "y" : "ies"} couldn't be estimated and ${
-          s.unestimated === 1 ? "isn't" : "aren't"
-        } included in the figures above.`,
-        x,
-        y,
-        { width },
-      );
-    y = doc.y + 6;
-  }
-
-  doc.moveTo(x, y + 6).lineTo(x + width, y + 6).strokeColor(HAIRLINE).lineWidth(1).stroke();
-  doc.x = x;
-  doc.y = y + 24;
+/** What each day was held against, and what the figures leave out. */
+function footnote(s: WeekSummary): string {
+  const ref = s.reference;
+  const against = s.usesMeasured
+    ? ref && s.days.some((day) => day.againstKind === "target" || day.againstKind === "estimate")
+      ? `Each day is measured against what your tracker says you burned, and your ${num(ref.kcal)} kcal ${ref.kind === "target" ? "target" : "estimate"} where it has no figure.`
+      : "Each day is measured against what your tracker says you burned."
+    : ref?.kind === "target" ? `Each day is measured against your ${num(ref.kcal)} kcal daily target.`
+    : ref?.kind === "estimate" ? `Each day is measured against an estimated ${num(ref.kcal)} kcal burn, from your height, weight, age and activity.`
+    : "Set a daily target in Settings and each day here is measured against it.";
+  const light = s.days.some((day) => day.verdict === "light") ? " Paler days were too light to judge." : "";
+  const missing = s.unestimated > 0
+    ? ` ${plural(s.unestimated, "entry", "entries")} couldn't be estimated and ${s.unestimated === 1 ? "isn't" : "aren't"} counted.`
+    : "";
+  return against + light + missing;
 }
 
-const INSIGHT_SECTIONS: { key: keyof WeekInsights; title: string }[] = [
+const REVIEW: { key: keyof WeekInsights; title: string }[] = [
   { key: "wentWell", title: "What went well" },
-  { key: "couldImprove", title: "What could improve" },
   { key: "noticed", title: "Worth noticing" },
-  { key: "easyWins", title: "Easy wins for next time" },
+  { key: "couldImprove", title: "What could be easier" },
+  { key: "easyWins", title: "Easy wins next week" },
 ];
 
-function drawInsights(doc: PDFKit.PDFDocument, insights: WeekInsights) {
-  doc.addPage();
-  doc.y = MARGIN;
-  doc.x = MARGIN;
-
-  doc.font("Helvetica-Bold").fontSize(18).fillColor(PITCH).text("Weekly Summary", MARGIN);
-  doc.moveDown(0.7);
-
-  for (const section of INSIGHT_SECTIONS) {
+function drawReview(doc: Doc, insights: WeekInsights) {
+  newPage(doc);
+  let y = pageTitle(doc, "Looking back");
+  const width = doc.page.width - MARGIN - MAIN_X;
+  const style: TextOptions = { size: 11, width, leading: 3.5 };
+  for (const section of REVIEW) {
     const items = insights[section.key];
     if (items.length === 0) continue;
+    items.forEach((item, i) => {
+      doc.font("body").fontSize(style.size);
+      const h = doc.heightOfString(printable(doc, item), { width, lineGap: style.leading });
+      if (y + h + 24 > PAGE_BOTTOM) {
+        newPage(doc);
+        y = PAGE_TOP;
+      }
+      if (i === 0) {
+        rule(doc, y);
+        write(doc, section.title, MARGIN, y + 13, { font: "heading", size: 15, tracking: -0.2, width: ASIDE });
+      }
+      y = write(doc, item, MAIN_X, y + (i === 0 ? 14 : 0), style) + 9;
+    });
+    y += 13;
+  }
+}
 
-    ensureSpace(doc, 36);
-    doc.font("Helvetica-Bold").fontSize(12).fillColor(INK).text(section.title, MARGIN);
-    doc.moveDown(0.35);
+function drawDiary(doc: Doc, entries: Entry[], s: WeekSummary, timeZone: string) {
+  const byDay = new Map<string, Entry[]>();
+  for (const entry of entries) {
+    const key = localDayKey(entry.timestamp, timeZone);
+    byDay.set(key, [...(byDay.get(key) ?? []), entry]);
+  }
+  const verdictOf = new Map(s.days.map((day) => [day.date, day.verdict]));
+  const weekday = new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "long" });
+  const date = new Intl.DateTimeFormat("en-GB", { timeZone, day: "numeric", month: "long" });
+  const right = doc.page.width - MARGIN;
+  const kcalW = 62;
+  const labelX = MAIN_X + 44;
+  const labelW = right - labelX - kcalW - 8;
 
-    for (const item of items) {
-      ensureSpace(doc, 36);
-      const rowY = doc.y;
-      doc.font("Helvetica").fontSize(10.5).fillColor(PITCH).text("•", MARGIN, rowY, { width: 14 });
-      doc
-        .font("Helvetica")
-        .fontSize(10.5)
-        .fillColor(INK)
-        .text(item, MARGIN + 14, rowY, { width: doc.page.width - MARGIN * 2 - 14 });
-      doc.moveDown(0.4);
+  newPage(doc);
+  let y = pageTitle(doc, "Day by day");
+
+  for (const [key, list] of [...byDay].sort(([a], [b]) => a.localeCompare(b))) {
+    const at = list[0]!.timestamp;
+    const total = list.reduce((sum, e) => sum + (e.kcal ?? 0), 0);
+    const macros = list.reduce((m, e) => ({ p: m.p + (e.proteinG ?? 0), c: m.c + (e.carbsG ?? 0), f: m.f + (e.fatG ?? 0) }), { p: 0, c: 0, f: 0 });
+
+    const head = (continued: boolean) => {
+      rule(doc, y, MARGIN, INK);
+      let ay = write(doc, weekday.format(at), MARGIN, y + 11, { font: "heading", size: 18, tracking: -0.4 });
+      ay = write(doc, continued ? "continued" : date.format(at), MARGIN, ay, { size: 9.5, colour: MUTED });
+      if (continued) return ay;
+      ay = write(doc, num(total), MARGIN, ay + 9, {
+        font: "display", size: 26, tracking: -0.8, colour: verdictOf.get(key) === "over" ? BRONZE : GREEN,
+      });
+      ay = write(doc, "kcal", MARGIN, ay - 3, { size: 9.5, colour: MUTED });
+      if (macros.p + macros.c + macros.f >= 1) {
+        ay = write(doc, `${num(macros.p)}g protein, ${num(macros.c)}g carbs, ${num(macros.f)}g fat`, MARGIN, ay + 6, {
+          size: 8.5, colour: MUTED, width: ASIDE - 14, leading: 2,
+        });
+      }
+      return ay;
+    };
+
+    // Room for the whole of the day's own column, or it starts a page.
+    if (y + 118 > PAGE_BOTTOM) {
+      newPage(doc);
+      y = PAGE_TOP;
     }
+    let asideBottom = head(false);
+    let rowY = y + 14;
+    list.forEach((entry, i) => {
+      doc.font("body").fontSize(10.5);
+      const label = printable(doc, entry.label) || "Food";
+      const h = doc.heightOfString(label, { width: labelW, lineGap: 2 });
+      if (rowY + h > PAGE_BOTTOM) {
+        newPage(doc);
+        y = PAGE_TOP;
+        asideBottom = head(true);
+        rowY = y + 14;
+      } else if (i > 0) {
+        rule(doc, rowY - 6.5, MAIN_X);
+      }
+      write(doc, localTimeLabel(entry.timestamp, timeZone), MAIN_X, rowY + 1, { size: 9, colour: MUTED });
+      write(doc, label, labelX, rowY, { size: 10.5, width: labelW, leading: 2 });
+      write(doc, entry.kcal === null ? "\u2013" : num(entry.kcal), right - kcalW, rowY, { font: "strong", size: 10.5, width: kcalW, align: "right" });
+      rowY += h + 13;
+    });
+    y = Math.max(rowY, asideBottom) + 14;
+  }
+}
 
-    doc.moveDown(0.5);
+/** On every page but the cover, once the count is known. */
+function drawFooters(doc: Doc, week: MatchWeek, timeZone: string) {
+  const { count } = doc.bufferedPageRange();
+  for (let i = 1; i < count; i += 1) {
+    doc.switchToPage(i);
+    const y = doc.page.height - 40;
+    wordmark(doc, MARGIN, y - 2, 10.5, INK, GREEN);
+    write(doc, `${dateRange(week, timeZone)}, page ${i + 1} of ${count}`, MARGIN, y, {
+      size: 8.5, colour: MUTED, width: doc.page.width - MARGIN * 2, align: "right",
+    });
   }
 }
 
@@ -600,92 +467,34 @@ export async function generateMatchWeekReport(
   context: ReportContext = EMPTY_CONTEXT,
   now: Date = new Date(),
 ): Promise<Buffer> {
-  // bufferPages so the footer can say "page 2 of 5" — a count that isn't
-  // known until the last entry has been laid out.
+  // No margins: PDFKit starts a page of its own when text nears one, and every
+  // break here is decided by the thing being drawn.
   const doc = new PDFDocument({
     size: "A4",
     bufferPages: true,
-    margins: { top: 0, bottom: 64, left: MARGIN, right: MARGIN },
+    margin: 0,
+    info: { Title: `QuicKcals, ${dateRange(week, timeZone)}`, Author: "QuicKcals" },
   });
+  for (const [name, file] of Object.entries(FONTS)) doc.registerFont(name, path.join(FONT_DIR, file));
   const chunks: Buffer[] = [];
   doc.on("data", (chunk: Buffer) => chunks.push(chunk));
   const finished = new Promise<Buffer>((resolve) => doc.on("end", () => resolve(Buffer.concat(chunks))));
 
-  drawHeader(doc, week, timeZone);
+  const entries = [...week.entries].sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+  const summary = buildWeekSummary(week, entries, context, timeZone, now);
+  drawCover(doc, week, summary, context, timeZone);
 
-  const sortedEntries = [...week.entries].sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
-  const days = groupByLocalDay(sortedEntries, timeZone);
-
-  if (days.length === 0) {
-    doc.font("Helvetica-Oblique").fontSize(12).fillColor(MUTED).text("Nothing logged this week.");
-  } else {
-    drawWeekSummary(doc, buildWeekSummary(week, sortedEntries, context, timeZone, now));
-    doc.font("Helvetica-Bold").fontSize(16).fillColor(INK).text("Day by day", MARGIN);
-    doc.moveDown(0.6);
+  if (entries.length > 0) {
+    newPage(doc);
+    let y = pageTitle(doc, "The week in numbers");
+    y = drawFigures(doc, figures(summary, context), y);
+    y = drawMacros(doc, summary, y);
+    write(doc, footnote(summary), MARGIN, y + 10, { size: 9, colour: MUTED, width: 380, leading: 2.5 });
+    if (insights) drawReview(doc, insights);
+    drawDiary(doc, entries, summary, timeZone);
   }
 
-  for (const day of days) {
-    ensureSpace(doc, 50);
-
-    doc.font("Helvetica-Bold").fontSize(13).fillColor(INK).text(day.label, MARGIN);
-    doc.moveTo(MARGIN, doc.y + 2).lineTo(doc.page.width - MARGIN, doc.y + 2).strokeColor(HAIRLINE).lineWidth(1).stroke();
-    doc.moveDown(0.6);
-
-    let daySubtotal = 0;
-    const dayMacros = { protein: 0, carbs: 0, fat: 0 };
-    for (const entry of day.entries) {
-      ensureSpace(doc, 22);
-      const time = localTimeLabel(entry.timestamp, timeZone);
-      const rowY = doc.y;
-
-      doc.font("Helvetica").fontSize(10.5).fillColor(MUTED).text(time, MARGIN, rowY, { width: 50 });
-      doc.font("Helvetica").fontSize(11).fillColor(INK).text(entry.label, MARGIN + 55, rowY, {
-        width: doc.page.width - MARGIN * 2 - 55 - 80,
-      });
-      doc
-        .font("Helvetica-Bold")
-        .fontSize(11)
-        .fillColor(INK)
-        .text(kcalText(entry.kcal), doc.page.width - MARGIN - 80, rowY, { width: 80, align: "right" });
-
-      doc.y = Math.max(doc.y, rowY + 16);
-
-      if (entry.kcal !== null) daySubtotal += entry.kcal;
-
-      // Macros are optional per row — an older entry, or one logged before a
-      // database had figures for it — so they accumulate independently of
-      // kcal rather than being skipped alongside it.
-      dayMacros.protein += entry.proteinG ?? 0;
-      dayMacros.carbs += entry.carbsG ?? 0;
-      dayMacros.fat += entry.fatG ?? 0;
-    }
-
-    ensureSpace(doc, 20);
-    doc.moveDown(0.2);
-    const subtotalY = doc.y;
-    if (hasMacros(dayMacros)) {
-      doc
-        .font("Helvetica")
-        .fontSize(9.5)
-        .fillColor(MUTED)
-        .text(macroText(dayMacros), MARGIN, subtotalY, { width: 300, lineBreak: false });
-    }
-    doc
-      .font("Helvetica-Bold")
-      .fontSize(10.5)
-      .fillColor(PITCH)
-      .text(`Day subtotal: ${daySubtotal.toLocaleString("en-GB")} kcal`, MARGIN, subtotalY, {
-        width: doc.page.width - MARGIN * 2,
-        align: "right",
-      });
-    doc.moveDown(1.1);
-  }
-
-  if (insights) {
-    drawInsights(doc, insights);
-  }
-
-  drawFooters(doc);
+  drawFooters(doc, week, timeZone);
   doc.end();
   return finished;
 }

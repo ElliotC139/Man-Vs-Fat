@@ -72,3 +72,20 @@ go through the app's own API with a one-minute session, so rules belong in the
 routes, not in the tools. The address people paste is `APP_BASE_URL` + `/mcp`
 and must match exactly, so changing the domain disconnects everyone. Only
 Claude's return addresses are accepted; keep it that way.
+
+## How the app treats people
+
+Rules the screens, reminders and PDF share, in `src/journey.ts` (mirrored in
+`public/app.js` where noted). Keep to them when adding anything that judges a
+day:
+
+- Green is for a finished day that went well. Not today, not an empty day, and
+  not a "light" day: less is not always better.
+- Count days turned up for, never a streak a single miss resets.
+- After a big day, say what is true of the week. No making up for it, and no
+  offering a lower target that day.
+- Weeks away get a welcome and the distance already come, not a zero.
+
+One dark `.slab` per screen carries its headline figure; nothing else gets a
+surface. The PDF's cover is the same slab, and it embeds the app's typefaces
+from `src/pdf/fonts` (TTF: PDFKit can't subset WOFF2).
