@@ -40,6 +40,11 @@ const buckets = new Map<string, Window>();
 export const AI_BURST: RateLimitRule = { limit: 12, windowMs: 60 * 1000 };
 export const AI_DAILY: RateLimitRule = { limit: 300, windowMs: 24 * 60 * 60 * 1000 };
 export const SEARCH_BURST: RateLimitRule = { limit: 40, windowMs: 60 * 1000 };
+// Claude's connector: generous for a conversation, not for a loop.
+export const CONNECTOR_BURST: RateLimitRule = { limit: 120, windowMs: 60 * 1000 };
+// Registering costs a row and needs no account, so it is counted for everyone
+// at once. Claude registers once per new connection.
+export const CONNECTOR_REGISTER: RateLimitRule = { limit: 60, windowMs: 60 * 60 * 1000 };
 export const LOGIN_BURST: RateLimitRule = { limit: 8, windowMs: 15 * 60 * 1000 };
 export const RESET_BURST: RateLimitRule = { limit: 5, windowMs: 60 * 60 * 1000 };
 

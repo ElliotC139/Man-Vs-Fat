@@ -171,7 +171,8 @@ describe("GET /api/foods", () => {
   it("groups entries into one food and reports the latest figures", async () => {
     const cookie = await signUp();
     seedEntry({ label: "Greggs sausage roll", kcal: 348, proteinG: 11, carbsG: 26, fatG: 22 });
-    seedEntry({ label: "a Greggs sausage roll", kcal: 340 });
+    // Said outright: two rows seeded a millisecond apart swapped which was latest.
+    seedEntry({ label: "a Greggs sausage roll", kcal: 340, timestamp: new Date(Date.now() - 60_000) });
 
     const foods = (await (await fetch(`${baseUrl}/api/foods`, { headers: { Cookie: cookie } })).json()) as any[];
     expect(foods).toHaveLength(1);

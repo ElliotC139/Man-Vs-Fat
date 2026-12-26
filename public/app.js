@@ -3799,6 +3799,7 @@ async function handleGoogleCredential(response) {
 }
 
 function loadSettingsScreen() {
+  loadClaudeConnections();
   buildSettingsNav();
   refreshPushUi();
   loadRecoveryOptions();
@@ -15387,6 +15388,80 @@ logWeightForm.addEventListener("submit", async (event) => {
     logWeightError.hidden = false;
   } finally {
     logWeightSave.disabled = false;
+  }
+});
+
+// ── Claude ────────────────────────────────────────────────────────────────
+// The address to paste into Claude, and what is connected already. See
+// src/routes/oauth.ts for the other end.
+const claudeUrl = document.getElementById("claude-url");
+const claudeCopyBtn = document.getElementById("claude-copy");
+const claudeConnections = document.getElementById("claude-connections");
+const claudeError = document.getElementById("claude-error");
+
+async function loadClaudeConnections() {
+  claudeError.hidden = true;
+  try {
+    const res = await fetch("/api/connections");
+    if (!res.ok) throw new Error();
+    const { url, connections } = await res.json();
+    claudeUrl.textContent = url;
+    claudeConnections.replaceChildren(...connections.map(claudeConnectionRow));
+  } catch {
+    // The address is this one either way; only the list needs the server.
+    claudeUrl.textContent ||= `${location.origin}/mcp`;
+  }
+}
+
+function claudeConnectionRow(connection) {
+  const row = document.createElement("div");
+  row.className = "claude-connection";
+  const text = document.createElement("div");
+  text.className = "claude-connection-text";
+  const name = document.createElement("span");
+  name.className = "claude-connection-name";
+  name.textContent = `${connection.name} is connected`;
+  const when = document.createElement("span");
+  when.className = "muted";
+  when.textContent = connection.lastUsedAt
+    ? `Last used ${dateFmt.format(new Date(connection.lastUsedAt))}`
+    : `Since ${dateFmt.format(new Date(connection.createdAt))}`;
+  text.append(name, when);
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "ghost-sm";
+  button.textContent = "Disconnect";
+  button.addEventListener("click", async () => {
+    const ok = await appConfirm({
+      title: "Disconnect Claude?",
+      body: "It stops being able to see or change your diary straight away. Everything it logged stays.",
+      confirmLabel: "Disconnect",
+      danger: true,
+    });
+    if (!ok) return;
+    button.disabled = true;
+    const res = await fetch(`/api/connections/${connection.id}`, { method: "DELETE" }).catch(() => null);
+    // Already gone is what was asked for.
+    if (res && (res.ok || res.status === 404)) {
+      await loadClaudeConnections();
+      return;
+    }
+    claudeError.textContent = "Couldn't disconnect it. Please try again.";
+    claudeError.hidden = false;
+    button.disabled = false;
+  });
+  row.append(text, button);
+  return row;
+}
+
+claudeCopyBtn.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(claudeUrl.textContent);
+    haptic();
+    showToast("Address copied");
+  } catch {
+    // No clipboard here: select it, so a long press or Ctrl+C will do.
+    getSelection().selectAllChildren(claudeUrl);
   }
 });
 

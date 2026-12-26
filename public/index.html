@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <!-- Kept in step with VERSION in sw.js by hand; it is what a suggestion
          reports as the version somebody was on. -->
-    <meta name="app-version" content="v78" />
+    <meta name="app-version" content="v79" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <!--
       Never index this file.
@@ -1293,6 +1293,31 @@
           </section>
 
           <h2 class="settings-group">The app</h2>
+          <section class="settings-section" data-settings-section id="claude-section">
+            <button type="button" class="settings-section-head" aria-expanded="false">
+              <span class="settings-section-title">Claude</span>
+              <span class="settings-section-chevron" aria-hidden="true"></span>
+            </button>
+            <div class="settings-section-body" hidden>
+              <p class="muted">
+                Connect your diary to Claude and just say it: “log a chicken wrap and a flat
+                white”, “how's my week going?”, “what could I have for 600 calories?”
+              </p>
+              <ol class="claude-steps">
+                <li>Copy this address
+                  <span class="claude-url">
+                    <code id="claude-url"></code>
+                    <button type="button" id="claude-copy" class="ghost-sm">Copy</button>
+                  </span>
+                </li>
+                <li>Open <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener">Claude's connectors</a>, press Add, then Add custom connector, and paste it in</li>
+                <li>Press Connect, sign in here if you're asked, and press Allow</li>
+              </ol>
+              <div id="claude-connections"></div>
+              <p id="claude-error" class="error" role="alert" hidden></p>
+            </div>
+          </section>
+
           <section class="settings-section" data-settings-section>
             <button type="button" class="settings-section-head" aria-expanded="false">
               <span class="settings-section-title">Appearance</span>

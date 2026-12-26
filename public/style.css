@@ -9722,3 +9722,35 @@ button.day-heading-label .icon {
   .app .tab-bar .tab-btn .icon { flex: none; }
   .app .tab-bar .tab-btn span { white-space: nowrap; letter-spacing: -0.02em; }
 }
+
+/* ── Connecting Claude ── */
+.claude-steps {
+  margin: 14px 0 4px;
+  padding-left: 1.35em;
+  line-height: 1.5;
+}
+.claude-steps li { padding: 5px 0 5px 4px; }
+.claude-steps li::marker { color: var(--action-ink); font-weight: 700; }
+.claude-steps a { color: var(--action-ink); font-weight: 600; }
+.claude-url {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 14px;
+  background: var(--field);
+}
+.claude-url code { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 0.9rem; }
+.claude-url button { flex: none; width: auto; margin: 0; }
+.claude-connection {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--hairline);
+}
+.claude-connection:first-child { margin-top: 12px; }
+.claude-connection-text { flex: 1; min-width: 0; }
+.claude-connection-name { display: block; font-weight: 600; }
+.claude-connection button { flex: none; width: auto; margin: 0; }

@@ -63,3 +63,12 @@ A provider that throws is swallowed by `safely()` so one bad source cannot kill
 a whole search — it logs and returns nothing. So "no results from X" and "X is
 not configured" look identical from the app; check the flags above, then the
 logs.
+
+## Claude's connector
+
+`/mcp` lets somebody use their own diary from Claude (tools in
+`src/mcpServer.ts`, sign-in in `src/oauth.ts` and `src/routes/oauth.ts`). Tools
+go through the app's own API with a one-minute session, so rules belong in the
+routes, not in the tools. The address people paste is `APP_BASE_URL` + `/mcp`
+and must match exactly, so changing the domain disconnects everyone. Only
+Claude's return addresses are accepted; keep it that way.
