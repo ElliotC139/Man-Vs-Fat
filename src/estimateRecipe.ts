@@ -16,7 +16,7 @@ import { config } from "./config";
 import { recordError } from "./errorLog";
 import { clampNutrients } from "./nutrients";
 import type { ModelUsage } from "./modelPricing";
-import { modelRequestOptions } from "./modelRequest";
+import { callModel, isPermanentFailure } from "./callModel";
 
 const client = new Anthropic({ apiKey: config.ANTHROPIC_API_KEY });
 
@@ -152,11 +152,8 @@ export async function estimateRecipeFromPhoto(
 
   for (let attempt = 0; attempt < attempts; attempt++) {
     try {
-      const model = options.model ?? config.ANTHROPIC_MODEL;
-      const message = await client.messages.create({
-        model,
+      const { message, model } = await callModel(client, options.model ?? config.ANTHROPIC_MODEL, {
         max_tokens: MAX_TOKENS,
-        ...modelRequestOptions(model),
         system: SYSTEM_PROMPT,
         messages: [
           {
@@ -196,6 +193,7 @@ export async function estimateRecipeFromPhoto(
     } catch (error) {
       lastError = error;
       console.error(`Recipe scan attempt ${attempt + 1}/${attempts} failed:`, error);
+      if (isPermanentFailure(error)) break;
       const delay = RETRY_DELAYS_MS[attempt];
       if (delay !== undefined) await sleep(delay);
     }

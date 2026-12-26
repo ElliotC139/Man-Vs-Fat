@@ -1,5 +1,6 @@
 import path from "node:path";
 import express from "express";
+import compression from "compression";
 import cookieParser from "cookie-parser";
 import multer from "multer";
 import { config } from "./config";
@@ -89,6 +90,11 @@ app.use((_req, res, next) => {
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   next();
 });
+
+// The app is one script and one stylesheet, 870 KB between them and about 235
+// compressed. Nothing in front of this compresses for us — Fly's proxy passes
+// bytes through — so on a phone signal that was most of the first load.
+app.use(compression());
 
 // Before express.json(), and only the webhook: Stripe signs the exact bytes
 // it sent, so a JSON round trip re-orders keys and the signature check fails.
