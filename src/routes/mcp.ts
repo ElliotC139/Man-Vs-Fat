@@ -2,8 +2,10 @@ import { Router } from "express";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { consume, CONNECTOR_BURST } from "../rateLimit";
 import { SCOPE, baseUrl, connectionForToken } from "../oauth";
+import { messagePage } from "../oauthPages";
 import { buildMcpServer } from "../mcpServer";
 import { recordError } from "../errorLog";
+import { heldReport } from "../lib/reportLinks";
 
 /**
  * The address Claude talks to.
@@ -13,6 +15,18 @@ import { recordError } from "../errorLog";
  * nothing and there is no session to steal.
  */
 export const mcpRouter = Router();
+
+// Before the token check: the link is its own permission, and a browser
+// following it has no token to send.
+mcpRouter.get("/report/:token", (req, res) => {
+  const report = heldReport(req.params.token);
+  res.set("Cache-Control", "no-store").set("X-Robots-Tag", "noindex").set("Referrer-Policy", "no-referrer");
+  if (!report) {
+    res.status(404).type("html").send(messagePage("That link has run out", "Report links last fifteen minutes. Ask Claude for the report again."));
+    return;
+  }
+  res.type("application/pdf").set("Content-Disposition", `attachment; filename="${report.fileName}"`).send(report.pdf);
+});
 
 mcpRouter.use(async (req, res, next) => {
   const token = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1];

@@ -18,17 +18,17 @@ export class ApiError extends Error {
   }
 }
 
-export async function callOwnApi<T>(userId: number, method: string, path: string, body?: unknown): Promise<T> {
+async function send(userId: number, method: string, path: string, body?: unknown, timeout = 30_000) {
   const session = await createSessionToken(userId, 60_000);
   const payload = body === undefined ? undefined : JSON.stringify(body);
-  const { status, text } = await new Promise<{ status: number; text: string }>((resolve, reject) => {
+  return new Promise<{ status: number; body: Buffer }>((resolve, reject) => {
     const request = http.request(
       {
         host: "127.0.0.1",
         port: config.PORT,
         method,
         path,
-        timeout: 30_000,
+        timeout,
         headers: {
           // The canonical host, or the one-address redirect would send this
           // out to the public site and back.
@@ -43,14 +43,16 @@ export async function callOwnApi<T>(userId: number, method: string, path: string
         const chunks: Buffer[] = [];
         response.on("data", (chunk: Buffer) => chunks.push(chunk));
         response.on("error", reject);
-        response.on("end", () => resolve({ status: response.statusCode ?? 500, text: Buffer.concat(chunks).toString("utf8") }));
+        response.on("end", () => resolve({ status: response.statusCode ?? 500, body: Buffer.concat(chunks) }));
       },
     );
     request.on("timeout", () => request.destroy(new Error("timed out")));
     request.on("error", reject);
     request.end(payload);
   });
+}
 
+function readJson(status: number, text: string): unknown {
   let data: unknown = null;
   try {
     data = text ? JSON.parse(text) : null;
@@ -61,5 +63,17 @@ export async function callOwnApi<T>(userId: number, method: string, path: string
     const error = (data as { error?: unknown } | null)?.error;
     throw new ApiError(status, typeof error === "string" ? error : error ? JSON.stringify(error) : "Something went wrong.");
   }
-  return data as T;
+  return data;
+}
+
+export async function callOwnApi<T>(userId: number, method: string, path: string, body?: unknown): Promise<T> {
+  const answer = await send(userId, method, path, body);
+  return readJson(answer.status, answer.body.toString("utf8")) as T;
+}
+
+/** The same, for an answer that is a file. */
+export async function fetchOwnFile(userId: number, path: string, timeoutMs: number): Promise<Buffer> {
+  const answer = await send(userId, "GET", path, undefined, timeoutMs);
+  if (answer.status >= 400) readJson(answer.status, answer.body.toString("utf8"));
+  return answer.body;
 }
