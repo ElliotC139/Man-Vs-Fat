@@ -105,6 +105,8 @@ async function readAuthorize(source: Record<string, unknown>, res: Response) {
     const url = new URL(redirectUri);
     for (const [key, value] of Object.entries({ ...params, iss: baseUrl() })) url.searchParams.set(key, value);
     if (state !== undefined) url.searchParams.set("state", state);
+    // Claude only tells the person it "couldn't finish", so say why here.
+    if (params.error) console.warn(`[connector] sign-in refused: ${params.error}`);
     return url.toString();
   };
   const challenge = one(source.code_challenge);
@@ -187,7 +189,10 @@ oauthRouter.post("/oauth/token", async (req, res) => {
   res.set("Cache-Control", "no-store");
   const body = (req.body ?? {}) as Record<string, unknown>;
   const clientId = one(body.client_id);
-  const refuse = (error: string) => void res.status(400).json({ error });
+  const refuse = (error: string) => {
+    console.warn(`[connector] ${body.grant_type === "refresh_token" ? "refresh" : "token"} refused: ${error}`);
+    res.status(400).json({ error });
+  };
 
   if (!clientId) return refuse("invalid_request");
   if (!resourceMatches(body.resource)) return refuse("invalid_target");
