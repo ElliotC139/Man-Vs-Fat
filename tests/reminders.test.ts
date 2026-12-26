@@ -93,6 +93,21 @@ describe("sendDueReminders", () => {
     expect(await sendDueReminders(atLocalHour(20))).toBe(1);
   });
 
+  it("changes its tune after a few quiet days, then goes quiet itself", async () => {
+    state.users.push({ id: 1, reminderHour: 20 });
+    const lastLoggedDaysAgo = async (days: number) => {
+      state.sent.length = 0;
+      state.entries.splice(0, state.entries.length, { timestamp: new Date(Date.UTC(2026, 5, 15 - days, 11, 0)) });
+      await sendDueReminders(atLocalHour(20));
+      return state.sent[0]?.title ?? null;
+    };
+    expect(await lastLoggedDaysAgo(3)).toBe("Nothing logged today");
+    expect(await lastLoggedDaysAgo(4)).toBe("Your diary's still here");
+    expect(await lastLoggedDaysAgo(5)).toBeNull();
+    expect(await lastLoggedDaysAgo(14)).toBe("Your diary's still here");
+    expect(await lastLoggedDaysAgo(30)).toBeNull();
+  });
+
   it("counts a user as un-nudged when no device took the notification", async () => {
     state.users.push({ id: 1, reminderHour: 20 });
     state.deliverCount = 0;
@@ -104,6 +119,12 @@ describe("sendDueReminders", () => {
 describe("sendDueMealReminders", () => {
   it("says nothing to a user who has set no meal reminders", async () => {
     state.users.push({ id: 1, reminderHour: null, mealReminders: null });
+    expect(await sendDueMealReminders(atLocalHour(13))).toBe(0);
+  });
+
+  it("leaves somebody who has stopped alone", async () => {
+    state.users.push({ id: 1, reminderHour: null, mealReminders: JSON.stringify({ lunch: 13 }) });
+    state.entries.push({ timestamp: new Date(Date.UTC(2026, 5, 9, 11, 0)), mealType: "lunch" });
     expect(await sendDueMealReminders(atLocalHour(13))).toBe(0);
   });
 

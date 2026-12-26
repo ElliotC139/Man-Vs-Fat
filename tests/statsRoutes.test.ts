@@ -651,108 +651,24 @@ describe("GET /api/stats/insights", () => {
 });
 
 
-interface StreakResponse {
-  current: number;
-  currentStartDate: string | null;
-  best: { days: number; startDate: string; endDate: string } | null;
-  judgedDays: number;
-}
-
-async function fetchStreak(cookie: string): Promise<StreakResponse> {
-  const res = await fetch(`${baseUrl}/api/stats/deficit-streak`, { headers: { Cookie: cookie } });
-  return (await res.json()) as StreakResponse;
-}
-
-describe("GET /api/stats/deficit-streak", () => {
+describe("GET /api/stats/journey", () => {
   it("rejects an unauthenticated request", async () => {
-    const res = await fetch(`${baseUrl}/api/stats/deficit-streak`);
-    expect(res.status).toBe(401);
+    expect((await fetch(`${baseUrl}/api/stats/journey`)).status).toBe(401);
   });
 
-  it("reports nothing when there's no history at all", async () => {
-    const { cookie } = await signUp("alice");
-    expect(await fetchStreak(cookie)).toEqual({
-      current: 0,
-      currentStartDate: null,
-      best: null,
-      judgedDays: 0,
+  it("carries the distance and the days across a break", async () => {
+    const { cookie, userId } = await signUp("alice");
+    state.weighIns.push(
+      { userId, date: localDayKey(daysAgo(90), TIMEZONE), weightKg: 100 },
+      { userId, date: localDayKey(daysAgo(20), TIMEZONE), weightKg: 94 },
+    );
+    for (const d of [12, 11, 10]) state.entries.push({ userId, timestamp: middayDaysAgo(d), kcal: 1900 });
+
+    const res = await fetch(`${baseUrl}/api/stats/journey`, { headers: { Cookie: cookie } });
+    expect(await res.json()).toMatchObject({
+      weight: { lostKg: 6 }, daysSinceLog: 10, returning: true, weighInDue: true,
+      daysLogged7: 0, daysLogged28: 3, daysLoggedEver: 3,
     });
-  });
-
-  it("counts consecutive days finishing under the estimated burn", async () => {
-    const { cookie, userId } = await signUp("alice");
-    // 2,400 kcal/day estimated burn for this profile; 1,500 in is a deficit.
-    state.users[0]!.weightKg = 95;
-    state.users[0]!.heightCm = 180;
-    state.users[0]!.ageYears = 40;
-    state.users[0]!.activityLevel = "moderate";
-    for (let d = 5; d >= 1; d--) {
-      state.entries.push({ userId, timestamp: middayDaysAgo(d), kcal: 1500 });
-    }
-
-    const body = await fetchStreak(cookie);
-    expect(body.current).toBe(5);
-    expect(body.best!.days).toBe(5);
-    expect(body.judgedDays).toBe(5);
-  });
-
-  it("breaks the run on a day that went over", async () => {
-    const { cookie, userId } = await signUp("alice");
-    state.users[0]!.weightKg = 95;
-    state.users[0]!.heightCm = 180;
-    state.users[0]!.ageYears = 40;
-    state.users[0]!.activityLevel = "moderate";
-    for (let d = 5; d >= 1; d--) {
-      state.entries.push({ userId, timestamp: middayDaysAgo(d), kcal: d === 3 ? 6000 : 1500 });
-    }
-
-    const body = await fetchStreak(cookie);
-    // Days 2 and 1 ago survive; the blowout on day 3 ends the earlier run.
-    expect(body.current).toBe(2);
-    expect(body.best!.days).toBe(2);
-  });
-
-  it("leaves today out, since it hasn't finished", async () => {
-    const { cookie, userId } = await signUp("alice");
-    state.users[0]!.weightKg = 95;
-    state.users[0]!.heightCm = 180;
-    state.users[0]!.ageYears = 40;
-    state.users[0]!.activityLevel = "moderate";
-    state.entries.push({ userId, timestamp: middayDaysAgo(1), kcal: 1500 });
-    state.entries.push({ userId, timestamp: middayDaysAgo(0), kcal: 1500 });
-
-    expect((await fetchStreak(cookie)).current).toBe(1);
-  });
-
-  it("counts a Monday once even though a match week opens and closes on it", async () => {
-    const { cookie, userId } = await signUp("alice");
-    state.users[0]!.weightKg = 95;
-    state.users[0]!.heightCm = 180;
-    state.users[0]!.ageYears = 40;
-    state.users[0]!.activityLevel = "moderate";
-
-    // Two entries on the same calendar day, one either side of the 17:00
-    // rollover, so they land in different match weeks. Together they're a
-    // single day at 1,600 kcal — under the burn, and worth one day of
-    // streak, not two.
-    const morning = daysAgo(1); morning.setHours(9, 0, 0, 0);
-    const evening = daysAgo(1); evening.setHours(20, 0, 0, 0);
-    state.entries.push({ userId, timestamp: morning, kcal: 800 });
-    state.entries.push({ userId, timestamp: evening, kcal: 800 });
-
-    const body = await fetchStreak(cookie);
-    expect(body.current).toBe(1);
-    expect(body.judgedDays).toBe(1);
-  });
-
-  it("says nothing rather than guessing when there's no burn figure at all", async () => {
-    const { cookie, userId } = await signUp("alice");
-    // No body stats and no WHOOP: nothing to judge a day against.
-    state.entries.push({ userId, timestamp: middayDaysAgo(1), kcal: 1500 });
-
-    const body = await fetchStreak(cookie);
-    expect(body.judgedDays).toBe(0);
-    expect(body.current).toBe(0);
   });
 });
 

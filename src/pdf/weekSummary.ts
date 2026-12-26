@@ -1,3 +1,4 @@
+import { isLightDay } from "../journey";
 import { localDayKey, matchWeekCalendarDays, weightedDaysLogged } from "../matchWeek";
 
 /**
@@ -27,9 +28,11 @@ export interface ReportContext {
   exercise: { count: number; kcal: number };
   /** In date order. */
   weighIns: { date: string; weightKg: number }[];
+  /** The whole distance, by the end of this week. Absent when never weighed. */
+  progress?: { lostKg: number; since: string } | null;
 }
 
-export type DayVerdict = "under" | "over" | "open" | "logged" | "none" | "future";
+export type DayVerdict = "under" | "over" | "light" | "open" | "logged" | "none" | "future";
 
 export interface SummaryDay {
   date: string;
@@ -104,7 +107,7 @@ export function buildWeekSummary(
   let under = 0;
   let over = 0;
 
-  const days = matchWeekCalendarDays(weekStart, timeZone).map((date): SummaryDay => {
+  const days = matchWeekCalendarDays(weekStart, timeZone).map((date, index, all): SummaryDay => {
     const [year, month, dayOfMonth] = date.split("-").map(Number) as [number, number, number];
     const weekday = weekdayFmt.format(new Date(Date.UTC(year, month - 1, dayOfMonth, 12)));
     const kcal = kcalByDay.get(date) ?? 0;
@@ -125,9 +128,12 @@ export function buildWeekSummary(
       if (!settled) {
         verdict = "open";
       } else {
-        verdict = net <= 0 ? "under" : "over";
+        // The two ends of the week are only part of a day, so little on them
+        // means nothing; in between, a day this light isn't a win.
+        const whole = index > 0 && index < all.length - 1;
+        verdict = net > 0 ? "over" : whole && isLightDay(kcal, against) ? "light" : "under";
         if (verdict === "under") under += 1;
-        else over += 1;
+        else if (verdict === "over") over += 1;
       }
     } else {
       verdict = kcal > 0 ? "logged" : "none";

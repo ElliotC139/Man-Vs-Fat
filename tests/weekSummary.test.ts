@@ -33,7 +33,9 @@ describe("buildWeekSummary", () => {
       "2026-10-12",
     ]);
     expect(summary.days[0]).toMatchObject({ weekday: "Mon", dayOfMonth: 5 });
-    expect(summary.days[1]).toMatchObject({ weekday: "Tue", kcal: 500, verdict: "under" });
+    expect(summary.days[1]).toMatchObject({ weekday: "Tue", kcal: 500, verdict: "light" });
+    // A quarter of a day's food is not a day well done.
+    expect(summary.under).toBe(0);
     expect(summary.days[2]).toMatchObject({ kcal: 0, verdict: "none" });
   });
 

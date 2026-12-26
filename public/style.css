@@ -4124,7 +4124,7 @@ tr.has-tooltip:active {
    so a figure that changes doesn't shuffle the ones beside it. */
 .app :is(.balance-number, #week-total, .stat-hero-number, .weight-hero-number,
   .referral-stat-value, .admin-stat-number, .streak-number, .water-total,
-  .today-hero-number, .today-stat-value, .meal-breakdown-value, .keto-eaten) {
+  .day-number, .today-stat-value, .meal-breakdown-value, .keto-eaten) {
   font-stretch: 87%;
   font-variant-numeric: lining-nums tabular-nums;
   font-optical-sizing: auto;
@@ -5612,70 +5612,6 @@ tr.has-tooltip:active {
    one width apart. All this needs is enough room that stepping between a
    short day and a long one doesn't shuffle the arrows either side of it. */
 
-.today-hero-row {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-.today-ring-wrap {
-  position: relative;
-  flex: 0 0 auto;
-  width: 132px;
-  height: 132px;
-}
-.today-ring {
-  width: 100%;
-  height: 100%;
-  /* Starts the fill at 12 o'clock rather than 3, which is where every ring
-     gauge anyone has already used starts. */
-  transform: rotate(-90deg);
-}
-/* fill:none matters — an SVG circle defaults to filled black, which is a
-   solid disc rather than a ring. */
-.today-ring-track {
-  fill: none;
-  stroke: color-mix(in srgb, var(--pitch) 11%, var(--hairline));
-  stroke-width: 11;
-}
-.today-ring-fill {
-  fill: none;
-  stroke: url(#today-ring-gradient);
-  stroke-width: 11;
-  stroke-linecap: round;
-  /* The sweep is driven frame by frame in JS (see animateRing in app.js) so it
-     stays locked to the counting figure — a CSS transition here would chase
-     each frame's target and lag behind the number. Only the colour, which JS
-     doesn't touch, still transitions. */
-  transition: stroke 200ms var(--ease);
-}
-.today-ring-fill--over {
-  stroke: var(--floodlight);
-}
-.today-ring-centre {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
-}
-.today-hero-number {
-  font-family: var(--font-heading);
-  font-size: 2.3rem;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-}
-.today-hero-unit {
-  font-size: 0.78rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  text-transform: none;
-  color: var(--muted);
-  font-family: var(--font-body);
-}
 .today-hero-side {
   flex: 1 1 auto;
   min-width: 0;
@@ -5721,17 +5657,6 @@ tr.has-tooltip:active {
    columns instead: figure over caption, read left to right in the order the
    sum is done, each divided from the last by a hairline. */
 @media (min-width: 1024px) {
-  .today-hero-row {
-    gap: 12px;
-  }
-  .today-ring-wrap {
-    width: 152px;
-    height: 152px;
-    margin-right: 20px;
-  }
-  .today-hero-number {
-    font-size: 2.6rem;
-  }
   .today-hero-side {
     flex-direction: row;
     align-items: stretch;
@@ -5805,7 +5730,6 @@ tr.has-tooltip:active {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .today-ring-fill { transition: none; }
 }
 
 /* ── Confirm sheet ───────────────────────────────────────────────────────── */
@@ -8305,8 +8229,6 @@ h2 .cell-icon {
    A sweep from the light pitch to the action green rather than one flat
    stroke, on a track tinted towards the brand instead of a grey one. Over the
    target it turns the floodlight, as before (.today-ring-fill--over). */
-.today-ring-stop-a { stop-color: var(--pitch-light); }
-.today-ring-stop-b { stop-color: var(--action); }
 
 /* ── The app's own dialog ──────────────────────────────────────────────────
    See appConfirm() in app.js. On a phone it rises from the bottom with its
@@ -8815,9 +8737,6 @@ h2 .cell-icon {
 }
 .screen--loading .today-stat-caption {
   min-width: 5.5em;
-}
-.screen--loading .today-ring-fill {
-  opacity: 0;
 }
 .screen--loading .burn-settings-btn {
   visibility: hidden;
@@ -9754,3 +9673,378 @@ button.day-heading-label .icon {
 .claude-connection-text { flex: 1; min-width: 0; }
 .claude-connection-name { display: block; font-weight: 600; }
 .claude-connection button { flex: none; width: auto; margin: 0; }
+
+/* ── Flatter ───────────────────────────────────────────────────────────────
+   One surface, one hairline, no halo. Cards had a border, a two-part shadow
+   and a 24px corner each, and tiles inside them had a tint of their own, so a
+   screen of facts was mostly frames. The page is a shade; things on it are
+   white; that is enough of an edge. Sheets keep their lift, because they
+   really are over something. */
+:root.app {
+  --radius-lg: 18px;
+  --radius-md: 14px;
+  --shadow-card: none;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --glow-a: rgb(31 157 82 / 0.07);
+  --glow-b: transparent;
+}
+:root.app[data-theme="dark"] { --shadow-card: none; --shadow-sm: none; --shadow-md: none; --glow-a: rgb(63 193 116 / 0.08); --glow-b: transparent; }
+@media (prefers-color-scheme: dark) {
+  :root.app:not([data-theme="light"]) { --shadow-card: none; --shadow-sm: none; --shadow-md: none; --glow-a: rgb(63 193 116 / 0.08); --glow-b: transparent; }
+}
+.app .balance-cell,
+.app .streak-cell { background: none; padding: 8px 4px; }
+.app .cell-icon { box-shadow: none; }
+
+/* Settings: a list, not a stack of boxes. */
+.settings-nav,
+#settings-screen .settings-section,
+#settings-screen .settings-section--danger {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.settings-nav { padding: 0; }
+#settings-screen .settings-nav-item { padding: 15px 2px; }
+.settings-nav-item + .settings-nav-item::before { left: 0; }
+.settings-nav-icon { width: 26px; height: 26px; background: none; }
+#settings-screen .settings-nav-item { grid-template-columns: 26px 1fr 18px; gap: 14px; }
+.settings-nav-item--active .settings-nav-icon { background: none; color: var(--action-ink); }
+#settings-screen .settings-pane { gap: 0; }
+#settings-screen .settings-pane-head { margin-bottom: 8px; }
+#settings-screen .settings-section { border-bottom: 1px solid var(--hairline); overflow: visible; }
+#settings-screen .settings-section-head { min-height: 56px; padding: 14px 2px; }
+#settings-screen .settings-section-body { padding: 0 2px 22px; }
+#settings-screen .settings-section--danger .settings-section-head { color: var(--danger); }
+@media (hover: hover) {
+  #settings-screen .settings-section-head:hover,
+  .settings-nav-item:hover { background: none; color: var(--action-ink); }
+}
+@media (min-width: 1024px) {
+  #settings-screen .settings-nav-item { padding-inline: 12px; }
+  .settings-nav-item--active, .settings-nav-item--active:hover { border-radius: var(--radius-sm); }
+}
+#settings-screen .settings-section-body > * { animation: none; }
+
+/* ── What's left today ─────────────────────────────────────────────────────
+   On the page, not in a card: it is what the page is for. */
+.today-hero { padding: 6px 2px 4px; margin-bottom: 18px; }
+.day-lead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; }
+.day-number {
+  font-family: var(--font-heading);
+  font-size: clamp(4rem, 21vw, 5.4rem);
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+  transition: color 0.4s var(--ease);
+}
+.day-number--over { color: var(--amber); }
+.day-caption { font-size: 1.02rem; font-weight: 600; color: var(--muted); }
+.day-bar {
+  position: relative;
+  height: 16px;
+  margin-top: 16px;
+  border-radius: 8px;
+  background: var(--surface-3);
+}
+.day-bar[hidden] { display: none; }
+.day-piece {
+  position: absolute;
+  inset-block: 0;
+  min-width: 3px;
+  border-right: 2px solid var(--bg);
+  background: linear-gradient(90deg, var(--action) var(--cross, 100%), var(--floodlight) var(--cross, 100%));
+  transition: left 0.5s var(--ease), width 0.5s var(--ease);
+}
+.day-piece:nth-child(2) { border-radius: 8px 0 0 8px; }
+.day-bar-mark {
+  position: absolute;
+  z-index: 1;
+  inset-block: -4px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--ink);
+}
+/* What you log drops into the day. On arrival the pieces land in order. */
+@media (prefers-reduced-motion: no-preference) {
+  .day-piece--new {
+    animation: piece-drop 0.52s cubic-bezier(0.2, 1.2, 0.3, 1) both;
+    animation-delay: calc(var(--i) * 55ms);
+  }
+}
+@keyframes piece-drop {
+  from { opacity: 0; transform: translateY(-26px); }
+  45% { opacity: 1; }
+}
+.day-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  margin-top: 4px;
+  font-size: 0.9rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.app button.day-details-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  width: auto;
+  min-height: 40px;
+  margin: 0 -2px 0 0;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--action-ink);
+  font: inherit;
+  font-weight: 600;
+}
+.day-details-toggle .icon { width: 16px; height: 16px; transition: rotate 0.3s var(--ease); }
+.day-details-toggle[aria-expanded="true"] .icon { rotate: 180deg; }
+.day-word { margin: 2px 0 4px; font-size: 0.95rem; line-height: 1.45; color: var(--ink); }
+.day-word[hidden] { display: none; }
+.day-details { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.38s var(--ease); }
+.day-details--open { grid-template-rows: 1fr; }
+.day-details-inner { min-height: 0; overflow: hidden; }
+.day-details .today-hero-side { padding-top: 12px; gap: 10px; }
+.day-details .macro-today { margin-bottom: 6px; }
+@media (min-width: 1024px) {
+  .day-number { font-size: 6rem; }
+  .day-details .today-stat:first-child { padding-left: 0; border-left: 0; }
+}
+
+/* ── How far, and how often ── */
+.app button.journey {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  margin: 0 0 18px;
+  padding: 14px 2px;
+  border: 0;
+  border-block: 1px solid var(--hairline);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.app button.journey[hidden] { display: none; }
+.journey-text, .journey-week { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.journey-week { flex: none; align-items: flex-end; gap: 6px; }
+.journey-lead { font-size: 1.08rem; font-weight: 700; letter-spacing: -0.01em; }
+.journey-sub { font-size: 0.82rem; font-weight: 500; color: var(--muted); }
+.journey-days { display: flex; gap: 5px; padding-top: 5px; }
+.journey-day {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px var(--surface-3);
+}
+.journey-day--on { background: var(--action); box-shadow: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .journey-day--new { animation: dot-earned 0.6s var(--spring) 0.25s both; }
+}
+@keyframes dot-earned { from { transform: scale(0); } 60% { transform: scale(1.5); } }
+
+/* ── One thing to do next ── */
+.next-step {
+  margin: 0 0 18px;
+  padding: 18px;
+  border-radius: var(--radius-lg);
+  background: var(--action-soft);
+}
+.next-step[hidden] { display: none; }
+.app .next-step h2 { margin: 0 0 4px; font-family: var(--font-heading); font-size: 1.35rem; font-weight: 700; letter-spacing: -0.01em; }
+.next-step p { margin: 0 0 14px; line-height: 1.45; }
+.next-step-actions { display: flex; gap: 8px; }
+.next-step-actions button { flex: 1 1 0; width: auto; margin: 0; }
+@media (min-width: 1024px) {
+  .app button.journey, .next-step { grid-column: 1 / -1; margin-bottom: 0; }
+  .next-step-actions { max-width: 420px; }
+}
+
+/* ── Roughly ── */
+.rough-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.rough-label { grid-column: 1 / -1; font-size: 0.86rem; font-weight: 600; color: var(--muted); }
+.app .rough-row button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 54px;
+  margin: 0;
+  padding: 6px;
+  border: 1px solid var(--hairline);
+  border-radius: 14px;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.rough-row small { font-size: 0.76rem; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (hover: hover) { .app .rough-row button:hover { background: var(--action-soft); } }
+
+.week-bar--light .week-bar-fill { background: color-mix(in srgb, var(--action) 42%, var(--card)); }
+.week-day-net--light { color: var(--muted); }
+
+.onboarding-target { margin: 6px 0 12px; }
+.onboarding-target[hidden] { display: none; }
+.onboarding-target .muted { margin: 12px 0 0; }
+
+/* ── A milestone ── */
+.milestone {
+  position: fixed;
+  inset: 0;
+  z-index: 400;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px);
+}
+.milestone[hidden] { display: none; }
+.milestone-card { position: relative; width: 100%; max-width: 340px; text-align: center; }
+.milestone-ring { width: 120px; height: 120px; fill: none; stroke: var(--action); stroke-width: 7; stroke-linecap: round; stroke-linejoin: round; }
+.milestone-ring circle { transform: rotate(-90deg); transform-origin: center; }
+.app .milestone h2 { display: block; text-align: center; margin: 20px 0 8px; font-family: var(--font-heading); font-size: 2.6rem; font-weight: 700; line-height: 1; letter-spacing: -0.03em; }
+.milestone p { margin: 0 0 26px; font-size: 1.05rem; line-height: 1.5; color: var(--muted); }
+.milestone-burst { position: absolute; top: 60px; left: 50%; }
+.milestone-burst i {
+  position: absolute;
+  width: 5px;
+  height: 14px;
+  margin: -7px -2.5px;
+  border-radius: 3px;
+  background: var(--action);
+  opacity: 0;
+}
+.milestone-burst i:nth-child(3n) { background: var(--floodlight); }
+.milestone-burst i:nth-child(3n + 1) { background: color-mix(in srgb, var(--action) 45%, var(--bg)); }
+@media (prefers-reduced-motion: no-preference) {
+  .milestone { animation: chart-fade 0.25s var(--ease) both; }
+  .milestone-ring circle { stroke-dasharray: 327; animation: ring-draw 0.8s var(--ease) 0.1s both; }
+  .milestone-ring path { stroke-dasharray: 62; animation: tick-draw 0.35s var(--ease) 0.7s both; }
+  .milestone-burst i { animation: burst 0.85s cubic-bezier(0.1, 0.8, 0.3, 1) 0.75s both; }
+  .milestone :is(h2, p, button) { animation: milestone-rise 0.5s var(--ease) 0.8s both; }
+  .milestone p { animation-delay: 0.9s; }
+  .milestone button { animation-delay: 1s; }
+}
+@keyframes ring-draw { from { stroke-dashoffset: 327; } to { stroke-dashoffset: 0; } }
+@keyframes tick-draw { from { stroke-dashoffset: 62; } to { stroke-dashoffset: 0; } }
+@keyframes burst {
+  from { opacity: 1; transform: rotate(var(--a)) translateY(-58px) scaleY(0.3); }
+  to { opacity: 0; transform: rotate(var(--a)) translateY(calc(var(--d) * -1)); }
+}
+@keyframes milestone-rise { from { opacity: 0; transform: translateY(10px); } }
+
+/* The scale's own readings step back behind the line through them. */
+.chart-dot--weight { fill: color-mix(in srgb, var(--action) 45%, var(--card)); }
+
+/* ── The slab ──────────────────────────────────────────────────────────────
+   One per screen: a block of the brand's deepest green with the screen's
+   answer on it in figures big enough to read from across the room. Nothing
+   else gets a surface, so there is never a question of where to look.
+
+   It is the same slab in both themes and on the front of the weekly PDF.
+   Everything inside reads the ordinary tokens, set here for dark ground, so
+   a chart or a row dropped into it is already the right colours. */
+.slab {
+  --slab: #0e3b23;
+  --card: var(--slab);
+  --bg: rgb(255 255 255 / 0.09);
+  --ink: #f6f3e9;
+  --muted: #a9c6b4;
+  --hairline: rgb(255 255 255 / 0.14);
+  --card-border: transparent;
+  --surface-2: rgb(255 255 255 / 0.09);
+  --surface-3: rgb(255 255 255 / 0.15);
+  --field: rgb(255 255 255 / 0.1);
+  --action: #62d68f;
+  --action-hover: #7be3a4;
+  --action-ink: #8ce5b0;
+  --action-soft: rgb(255 255 255 / 0.1);
+  --action-soft-hover: rgb(255 255 255 / 0.17);
+  --pitch: #62d68f;
+  --pitch-dark: #8ce5b0;
+  --pitch-light: #8ce5b0;
+  --amber: #ffcb52;
+  --floodlight: #ffc53d;
+  --danger: #ffb3a7;
+  --pill-active-bg: rgb(255 255 255 / 0.18);
+  --pill-active-ink: var(--ink);
+  --skeleton: rgb(255 255 255 / 0.12);
+}
+.app .slab {
+  padding: 24px 20px;
+  margin: 0 -4px 26px;
+  border: 0;
+  border-radius: 28px;
+  background: var(--slab);
+  color: var(--ink);
+}
+:root.app[data-theme="dark"] .slab { --slab: #103d26; }
+@media (prefers-color-scheme: dark) { :root.app:not([data-theme="light"]) .slab { --slab: #103d26; } }
+.slab .day-piece { border-right-color: var(--slab); }
+.app .slab :is(.ghost-sm, .button-link) { color: var(--ink); }
+.app .slab button.journey { margin: 18px 0 -10px; padding: 16px 0 6px; border-bottom: 0; }
+.app .slab .journey-day { width: 12px; height: 12px; }
+#app-shell .slab .summary-total { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; font-size: 1.02rem; }
+#app-shell .slab .summary-total #week-total,
+.app .slab .weight-hero-number {
+  font-size: clamp(3.6rem, 19vw, 5rem);
+  letter-spacing: -0.035em;
+  line-height: 0.95;
+  color: var(--ink);
+}
+.app .slab .weight-hero { align-items: flex-start; text-align: left; padding: 0; border: 0; margin-bottom: 14px; }
+.app .slab .balance-cell { text-align: left; padding: 6px 0; }
+.slab .week-bar[aria-pressed="true"] .week-bar-day { color: var(--slab); }
+.slab .goal-progress-track { background: var(--surface-3); }
+.slab .goal-progress-fill { background: var(--action); }
+@media (min-width: 1024px) { .app .slab { margin-inline: 0; padding: 32px 36px; } }
+
+/* ── Everything else sits on the page ── */
+:root.app { --page: #faf8f3; --bg: var(--page); --glow-a: transparent; }
+:root.app[data-theme="dark"] { --page: #0b0f0d; --bg: var(--page); --glow-a: transparent; }
+@media (prefers-color-scheme: dark) { :root.app:not([data-theme="light"]) { --page: #0b0f0d; --bg: var(--page); --glow-a: transparent; } }
+.app :is([id$="-screen"], #app-shell) main .card:not(.slab, .auth-card, .food-editor) {
+  padding: 22px 0;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  border-radius: 0;
+  background: none;
+}
+.app :is(#today-entry-list, #today-exercise-list, #exercise-list, .entry-rows, #meal-list:not(:empty), #food-favorites-list:not(:empty), #food-all-list:not(:empty), #entry-list:empty::after) {
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.app :is(#today-entry-list, #today-exercise-list, #exercise-list, .entry-rows) > :is(.entry-row, .exercise-entry) { padding-inline: 0; }
+.app :is(#today-entry-list, #today-exercise-list, #exercise-list, .entry-rows) > :is(.entry-row, .exercise-entry)::before { left: 0; }
+.app :is(#food-favorites-list, #food-all-list, #meal-list) > :is(.food-row, .meal-row) { padding-inline: 0; }
+.app :is(#food-favorites-list, #food-all-list, #meal-list) > :is(.food-row, .meal-row)::before { left: 0; }
+.app #today-screen main .log-launcher.card { padding: 0 0 22px; border-top: 0; }
+.app .log-launcher-text { min-height: 56px; background: #fff; border-color: var(--hairline); }
+:root.app[data-theme="dark"] .log-launcher-text { background: var(--field); }
+@media (prefers-color-scheme: dark) { :root.app:not([data-theme="light"]) .log-launcher-text { background: var(--field); } }
+.app .log-launcher-tool { width: 56px; height: 56px; }
+.app .log-launcher-usual { margin-inline: 0 -16px; padding-inline: 0 16px; }
+.app :is(#today-screen, #app-shell) main > section:not(.card, .slab, .next-step) { margin-bottom: 26px; }
+
+.app .slab + .card:not(.slab), .app :is(#food-library-screen) main > .card:first-child { border-top: 0 !important; padding-top: 0 !important; }
+.app :is(.balance-cell, .streak-cell) { text-align: left; }
+.app #settings-screen main > .card:first-child { border-top: 0; padding-top: 0; }
+#onboarding-screen .settings-section, #onboarding-activity { margin-bottom: 4px; }

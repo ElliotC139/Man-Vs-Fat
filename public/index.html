@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <!-- Kept in step with VERSION in sw.js by hand; it is what a suggestion
          reports as the version somebody was on. -->
-    <meta name="app-version" content="v79" />
+    <meta name="app-version" content="v80" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <!--
       Never index this file.
@@ -143,24 +143,27 @@
           <span id="today-offline-text"></span>
         </div>
 
-        <section class="card today-hero today-hero--anchored" data-module="today:hero" data-module-name="Calories and macros">
-          <div class="today-hero-row">
-            <div class="today-ring-wrap">
-              <svg class="today-ring" viewBox="0 0 120 120" aria-hidden="true">
-                <defs>
-                  <linearGradient id="today-ring-gradient" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" class="today-ring-stop-a" />
-                    <stop offset="100%" class="today-ring-stop-b" />
-                  </linearGradient>
-                </defs>
-                <circle class="today-ring-track" cx="60" cy="60" r="52" />
-                <circle id="today-ring-fill" class="today-ring-fill" cx="60" cy="60" r="52" />
-              </svg>
-              <div class="today-ring-centre">
-                <span id="today-kcal" class="today-hero-number">0</span>
-                <span class="today-hero-unit">kcal</span>
-              </div>
-            </div>
+        <!-- One question, answered: what's left of today. The bar is the day
+             itself, a piece for everything eaten, and the sums behind it are
+             a tap away for whoever wants them. -->
+        <section class="today-hero slab" data-module="today:hero" data-module-name="What's left today">
+          <p class="day-lead">
+            <span id="today-kcal" class="day-number">0</span>
+            <span id="day-caption" class="day-caption">kcal</span>
+          </p>
+          <div id="day-bar" class="day-bar" aria-hidden="true"><span id="day-bar-mark" class="day-bar-mark" hidden></span></div>
+          <div class="day-foot">
+            <span id="day-foot-text"></span>
+            <button type="button" id="day-details-toggle" class="day-details-toggle" aria-expanded="false" aria-controls="day-details">Details<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg></button>
+          </div>
+          <p id="day-note" class="day-word" hidden></p>
+          <!-- Shown when there is nothing to measure the day against yet: no
+               target, no body stats, no tracker. -->
+          <div id="today-no-target" class="today-no-target" hidden>
+            <p class="today-no-target-text">Give today something to aim at.</p>
+            <button type="button" id="today-set-target" class="ghost-sm">Set a daily target</button>
+          </div>
+          <div id="day-details" class="day-details"><div class="day-details-inner">
             <div class="today-hero-side">
               <!-- Burn, then eaten, then net: the three read down the card in
                    the order the sum is done, so the last line is visibly the
@@ -189,16 +192,7 @@
                 <span id="today-net" class="today-stat-value">—</span>
                 <span id="today-net-caption" class="today-stat-caption">net</span>
               </div>
-              <!-- Shown in place of the three rows when there is nothing to
-                   measure the day against yet: no target, no body stats, no
-                   tracker. Two dashes told a new account nothing; this says
-                   what the card is waiting for and takes them to it. -->
-              <div id="today-no-target" class="today-no-target" hidden>
-                <p class="today-no-target-text">Give today something to aim at.</p>
-                <button type="button" id="today-set-target" class="ghost-sm">Set a daily target</button>
-              </div>
             </div>
-          </div>
           <div id="macro-today" class="macro-today" hidden>
             <div class="macro-row" data-macro="protein">
               <span class="macro-name">Protein</span>
@@ -230,7 +224,29 @@
             <div id="nutrient-today-rows"></div>
             <p id="macro-today-note" class="macro-today-note" hidden></p>
           </div>
+          </div></div>
           <p id="today-pending" class="error" hidden></p>
+          <!-- What doesn't start again every morning: how far, and how often. -->
+          <button type="button" id="journey" class="journey" hidden>
+            <span class="journey-text">
+              <span id="journey-lead" class="journey-lead"></span>
+              <span id="journey-sub" class="journey-sub"></span>
+            </span>
+            <span class="journey-week">
+              <span id="journey-days" class="journey-days" aria-hidden="true"></span>
+              <span id="journey-count" class="journey-sub"></span>
+            </span>
+          </button>
+        </section>
+
+        <!-- One thing worth doing next, or nothing. Never two. -->
+        <section id="next-step" class="next-step" hidden>
+          <h2 id="next-step-title"></h2>
+          <p id="next-step-body"></p>
+          <div class="next-step-actions">
+            <button type="button" id="next-step-go"></button>
+            <button type="button" id="next-step-skip" class="ghost" hidden></button>
+          </div>
         </section>
 
         <!-- Only present with keto mode on, which is off by default. -->
@@ -430,7 +446,7 @@
 
         <p id="week-note" class="muted" hidden>Viewing a past week — go to the current week to log new entries.</p>
 
-        <section class="summary card" data-module="week:summary" data-module-name="This week">
+        <section class="summary card slab" data-module="week:summary" data-module-name="This week">
           <div class="week-head">
             <div class="summary-total"><span id="week-total">0</span> kcal this week</div>
             <span id="form-guide-record" class="form-guide-record"></span>
@@ -637,6 +653,13 @@
               </select>
             </div>
           </div>
+          <label for="onboarding-activity">A normal week</label>
+          <select id="onboarding-activity">
+            <option value="sedentary">Mostly sitting</option>
+            <option value="light" selected>On my feet a bit, or exercise 1 to 3 times</option>
+            <option value="moderate">Exercise 3 to 5 times</option>
+            <option value="active">Hard exercise most days</option>
+          </select>
           <p class="muted onboarding-hint">
             All optional, and all changeable later. Sex is only used for the resting-burn
             formula, which differs by about 166 kcal a day.
@@ -644,17 +667,18 @@
         </section>
 
         <section class="onboarding-step" data-step="2" hidden>
-          <h2>You're set</h2>
-          <p class="muted">Two optional extras, both changeable later.</p>
-          <ul class="onboarding-list">
-            <li><strong>Connect WHOOP</strong> — replaces the estimated burn with what you actually burned.</li>
-            <li><strong>Daily reminder</strong> — a nudge if you haven't logged by a time you choose.</li>
-          </ul>
-          <p class="muted">Both live in Settings.</p>
+          <h2 id="onboarding-set-title">You're set</h2>
+          <div id="onboarding-target" class="onboarding-target" hidden>
+            <span id="onboarding-target-kcal" class="day-number"></span>
+            <span class="day-caption">kcal a day</span>
+            <p id="onboarding-target-why" class="muted"></p>
+          </div>
+          <p id="onboarding-set-note" class="muted">Reminders and WHOOP are in Settings whenever you want them.</p>
         </section>
 
         <div class="result-actions">
           <button type="button" id="onboarding-next">Next</button>
+          <button type="button" id="onboarding-own-target" class="ghost" hidden>I'll set my own</button>
           <button type="button" id="onboarding-skip" class="ghost">Skip for now</button>
           <button type="button" id="onboarding-back" class="link-btn onboarding-back" hidden>Back</button>
         </div>
@@ -1710,11 +1734,6 @@
       </header>
 
       <main>
-        <section id="insights-card" class="card" hidden>
-          <h2>Insights</h2>
-          <ul id="insights-list" class="insights-list"></ul>
-          <button type="button" id="insights-more" class="ghost-sm" hidden></button>
-        </section>
 
         <nav class="stats-tabs" aria-label="Stats categories">
           <button type="button" class="stats-tab-btn stats-tab-btn--active" data-stats-tab="weight">Weight</button>
@@ -1724,7 +1743,7 @@
 
         <div id="stats-tab-weight" class="stats-tab-panel">
           <div class="stats-top-row" data-module="stats-weight:summary" data-module-name="Weight now and trend">
-            <section id="weighin-summary" class="card" hidden>
+            <section id="weighin-summary" class="card slab" hidden>
               <div id="weight-hero" class="weight-hero" hidden>
                 <span id="weight-hero-value" class="weight-hero-number">—</span>
                 <span class="weight-hero-caption">Current weight</span>
@@ -1898,7 +1917,7 @@
         </div>
 
         <div id="stats-tab-calories" class="stats-tab-panel" hidden>
-          <section id="balance-trend-card" class="card" data-module="stats-calories:balance" data-module-name="Calorie balance" hidden>
+          <section id="balance-trend-card" class="card slab" data-module="stats-calories:balance" data-module-name="Calorie balance" hidden>
             <div class="card-heading-row">
               <h2>Calorie balance</h2>
               <div class="balance-trend-controls">
@@ -1937,22 +1956,19 @@
             <p id="tdee-pending-text" class="muted"></p>
           </section>
 
-          <section id="streak-card" class="card" data-module="stats-calories:streak" data-module-name="Deficit streak" hidden>
-            <div class="card-header-row">
-              <h2>Deficit streak</h2>
-              <button type="button" class="info-btn" data-info="streak" aria-label="What this means"></button>
-            </div>
+          <section id="streak-card" class="card" data-module="stats-calories:streak" data-module-name="Showing up" hidden>
+            <h2>Showing up</h2>
             <div class="streak-grid">
               <div class="streak-cell">
-                <span id="streak-current" class="streak-number">—</span>
-                <span id="streak-current-caption" class="streak-caption">current</span>
+                <span id="streak-current" class="streak-number"></span>
+                <span class="streak-caption">of the last 7 days</span>
               </div>
               <div class="streak-cell">
-                <span id="streak-best" class="streak-number">—</span>
-                <span id="streak-best-caption" class="streak-caption">best</span>
+                <span id="streak-best" class="streak-number"></span>
+                <span class="streak-caption">of the last 28</span>
               </div>
             </div>
-            <p id="streak-note" class="muted streak-note" hidden></p>
+            <p id="streak-note" class="muted streak-note"></p>
           </section>
 
           <section id="averages-card" class="card" data-module="stats-calories:averages" data-module-name="Averages">
@@ -2069,7 +2085,7 @@
         </div>
 
         <div id="stats-tab-recovery" class="stats-tab-panel" hidden>
-          <section id="whoop-stats-card" class="card" data-module="stats-recovery:whoop" data-module-name="Recovery and sleep" hidden>
+          <section id="whoop-stats-card" class="card slab" data-module="stats-recovery:whoop" data-module-name="Recovery and sleep" hidden>
             <div class="card-header-row"><h2>Recovery &amp; sleep</h2><button type="button" class="info-btn" data-info="recovery" aria-label="What this means"></button></div>
             <div class="hero-row">
               <div id="stat-recovery-hero" class="stat-hero">
@@ -2115,6 +2131,11 @@
           <span class="ad-label">Ad</span>
           <div id="ad-stats-unit" class="ad-unit"></div>
           <button type="button" class="link-btn ad-remove">Remove ads</button>
+        </section>
+        <section id="insights-card" class="card" hidden>
+          <h2>Insights</h2>
+          <ul id="insights-list" class="insights-list"></ul>
+          <button type="button" id="insights-more" class="ghost-sm" hidden></button>
         </section>
       </main>
     </div>
@@ -2164,6 +2185,16 @@
 
     <!-- One place to log anything, reached from the + on every tab. Three
          forms, one at a time; which day it writes to is said in the title. -->
+    <div id="milestone" class="milestone" role="dialog" aria-modal="true" aria-labelledby="milestone-title" hidden>
+      <div class="milestone-card">
+        <div class="milestone-burst" aria-hidden="true"></div>
+        <svg class="milestone-ring" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><path d="m40 61 14 14 27-29"/></svg>
+        <h2 id="milestone-title"></h2>
+        <p id="milestone-body"></p>
+        <button type="button" id="milestone-close">Carry on</button>
+      </div>
+    </div>
+
     <div id="log-sheet" class="sheet log-sheet" hidden role="dialog" aria-modal="true" aria-labelledby="log-sheet-title">
       <div class="sheet-panel">
         <div class="log-sheet-head">
@@ -2233,6 +2264,15 @@
         <svg class="icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
         Number
         </button>
+        </div>
+
+        <!-- For the days nobody wants to type. A rough figure beats a gap, and
+             each button says what it will put down before it is pressed. -->
+        <div id="rough-row" class="rough-row" role="group" aria-label="Log it roughly">
+          <span class="rough-label">Or roughly, <span id="rough-meal">a meal</span></span>
+          <button type="button" data-rough="light"><span>Light</span><small></small></button>
+          <button type="button" data-rough="normal"><span>Normal</span><small></small></button>
+          <button type="button" data-rough="big"><span>Big</span><small></small></button>
         </div>
 
         <div id="meal-tag-row" class="log-week-row" hidden>

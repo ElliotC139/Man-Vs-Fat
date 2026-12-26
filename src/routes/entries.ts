@@ -395,7 +395,10 @@ const confirmSchema = z.object({
   lastWeek: z.boolean().optional(),
   // Same two as POST / — the day being looked at, and the meal slot if the
   // user was asked for one.
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  // Null is today as much as leaving it out is: the app keeps "no other day" as
+  // null, and one caller sending it straight through had every figure typed
+  // under Number refused.
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   mealType: z.enum(MEAL_TYPES).nullable().optional(),
 });
 

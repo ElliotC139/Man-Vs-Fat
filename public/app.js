@@ -237,9 +237,7 @@ const averagesCard = document.getElementById("averages-card");
 const averagesWindow = document.getElementById("averages-window");
 const streakCard = document.getElementById("streak-card");
 const streakCurrent = document.getElementById("streak-current");
-const streakCurrentCaption = document.getElementById("streak-current-caption");
 const streakBest = document.getElementById("streak-best");
-const streakBestCaption = document.getElementById("streak-best-caption");
 const streakNote = document.getElementById("streak-note");
 const insightsCard = document.getElementById("insights-card");
 const insightsList = document.getElementById("insights-list");
@@ -806,7 +804,7 @@ function renderWeekChart(days, whoopDailyBurn) {
   const reference = dailyReference();
   const todayKey = todayDateKey();
 
-  const rows = days.map((day) => {
+  const rows = days.map((day, index) => {
     const burn = burnByDate.get(day.date);
     // A future day only carries a projection, which isn't a measurement.
     const measured = !burn?.future && burn?.kcalWeighted != null ? burn.kcalWeighted : null;
@@ -818,6 +816,9 @@ function renderWeekChart(days, whoopDailyBurn) {
     // done, and calling it a win at four in the afternoon is calling the
     // result at half-time.
     if (kcal > 0) state = against == null || (day.isToday && kcal <= against) ? "open" : kcal > against ? "over" : "under";
+    // A day this light is half written down or half eaten, and neither is a
+    // win. The week's two ends are only part of a day, so they are let off.
+    if (state === "under" && index > 0 && index < days.length - 1 && isLightDay(kcal, against)) state = "light";
     return { day, kcal, measured, estimated: Boolean(burn?.estimated), against, future, state };
   });
 
@@ -853,7 +854,7 @@ function renderWeekChart(days, whoopDailyBurn) {
     col.style.setProperty("--i", String(index));
     col.style.setProperty("--h", String(Math.min(1, row.kcal / scale)));
     if (row.against != null && !row.future) col.style.setProperty("--at", String(Math.min(1, row.against / scale)));
-    const verdict = row.state === "under" ? ", under" : row.state === "over" ? ", over" : "";
+    const verdict = row.state === "under" ? ", under" : row.state === "over" ? ", over" : row.state === "light" ? ", a light day" : "";
     col.setAttribute("aria-label", `${row.day.label}: ${row.kcal.toLocaleString()} kcal${verdict}`);
     col.innerHTML =
       `<span class="week-bar-plot" aria-hidden="true"><span class="week-bar-fill"></span>${row.against != null && !row.future ? '<span class="week-bar-mark"></span>' : ""}</span>` +
@@ -892,7 +893,7 @@ function paintWeekDay(rows) {
     const net = Math.round(row.kcal - row.against);
     const tag = document.createElement("span");
     tag.className = `week-day-net week-day-net--${row.state}`;
-    tag.textContent = `${Math.abs(net).toLocaleString()} ${net > 0 ? "over" : row.state === "open" ? "to spare" : "under"}`;
+    tag.textContent = row.state === "light" ? "a light day" : `${Math.abs(net).toLocaleString()} ${net > 0 ? "over" : row.state === "open" ? "to spare" : "under"}`;
     title.append(" ", tag);
   }
   const figures = document.createElement("span");
@@ -3998,6 +3999,12 @@ function selectSettingsPane(index) {
     if (!pane.hidden) wrap.dataset.openName = pane.getAttribute("aria-label") ?? "";
   }
   if (index === null) wrap.dataset.openName = "";
+  // In from the right going deeper, back from the left coming out: the same
+  // sense of place a phone's own settings have.
+  if (window.matchMedia("(max-width: 1023px)").matches) {
+    const showing = index === null ? wrap.querySelector(".settings-nav") : wrap.querySelector(".settings-pane:not([hidden])");
+    playStep([showing], index === null ? "back" : "forward");
+  }
   window.scrollTo(0, 0);
   for (const item of wrap.querySelectorAll(".settings-nav-item")) {
     item.classList.toggle("settings-nav-item--active", item.dataset.pane === String(index));
@@ -6282,7 +6289,7 @@ function loadStatsScreen() {
   loadInsights();
   loadBalanceTrend();
   loadWeeklyBreakdown();
-  loadDeficitStreak();
+  loadShowingUp();
   loadTdee();
   loadMeasurements();
   loadProgressPhotos();
@@ -7749,6 +7756,9 @@ function weighinsInRange() {
   return recent.length < 2 ? null : recent;
 }
 
+// How far either side of a point its neighbours count for much.
+const TREND_SPAN_MS = 10 * 24 * 60 * 60 * 1000;
+
 function renderWeighinChart(animate = true) {
   for (const btn of weighinRangeBtns) {
     const active = Number(btn.dataset.weighinRange) === weighinRangeDays;
@@ -7791,10 +7801,31 @@ function renderWeighinChart(animate = true) {
   const xFor = (i) => padLeft + ((times[i] - times[0]) / span) * (w - padLeft - padRight);
 
   const points = shown.map((entry, i) => ({ x: xFor(i), y: yFor(entry.weightKg) }));
+  // The line is the trend and the dots are the scale. A body moves a kilo or
+  // two on salt and sleep alone, and joining the dots made every one of those
+  // look like news.
+  //
+  // Each point is a straight line fitted through the readings around it, near
+  // ones counting most. An ordinary running average would be simpler and runs
+  // late: on the way down it sits above every reading, telling somebody who is
+  // losing weight that they have lost less than they have.
+  const trend = shown.map((_, i) => {
+    let w = 0, wt = 0, wk = 0, wtt = 0, wtk = 0;
+    for (let j = 0; j < shown.length; j += 1) {
+      const t = (times[j] - times[i]) / TREND_SPAN_MS;
+      const near = Math.exp(-t * t / 2);
+      const kg = shown[j].weightKg;
+      w += near; wt += near * t; wk += near * kg; wtt += near * t * t; wtk += near * t * kg;
+    }
+    const spread = w * wtt - wt * wt;
+    // One reading on its own has no slope to fit; it is its own trend.
+    const kg = spread > 1e-6 ? (wk * wtt - wt * wtk) / spread : wk / w;
+    return { x: xFor(i), y: yFor(Math.max(min, Math.min(max, kg))) };
+  });
 
   const animateCls = animate ? " chart-animate" : "";
   const gradientId = "weighin-area-gradient";
-  const areaD = `${smoothPathD(points)} L${points[points.length - 1].x.toFixed(1)},${(h - padY).toFixed(1)} L${points[0].x.toFixed(1)},${(h - padY).toFixed(1)} Z`;
+  const areaD = `${smoothPathD(trend)} L${points[points.length - 1].x.toFixed(1)},${(h - padY).toFixed(1)} L${points[0].x.toFixed(1)},${(h - padY).toFixed(1)} Z`;
   const dotSpec = dotSpecFor(points.length);
   const circles = points
     .map(
@@ -7840,7 +7871,7 @@ function renderWeighinChart(animate = true) {
     `<stop offset="100%" stop-color="var(--pitch)" stop-opacity="0" /></linearGradient></defs>` +
     `${gridlines}${labels}${dates}` +
     `<path d="${areaD}" fill="url(#${gradientId})" class="chart-area${animateCls}" />` +
-    `<path d="${smoothPathD(points)}" class="weighin-chart-line chart-draw" />` +
+    `<path d="${smoothPathD(trend)}" class="weighin-chart-line chart-draw" />` +
     circles +
     hitTargets;
 
@@ -7947,10 +7978,11 @@ weighinForm.addEventListener("submit", async (e) => {
 
   weighinSave.disabled = true;
   try {
-    const queued = await saveWeighIn({ date, weightKg: displayToKg(rawWeight) });
+    const { queued, milestone } = await saveWeighIn({ date, weightKg: displayToKg(rawWeight) });
     weighinDate.value = todayDateValue();
     weighinWeight.value = "";
     if (queued) return;
+    if (milestone) showMilestone(milestone);
     await loadWeighIns();
     // Pace-vs-goal depends on weigh-in data too, so it needs refreshing
     // alongside the list rather than only once when the screen opens.
@@ -7978,11 +8010,11 @@ async function saveWeighIn(payload) {
     // Scales live in bathrooms, which is where signal goes to die.
     if (!isNetworkFailure(error)) throw error;
     await enqueue({ kind: "weighIn", payload });
-    return true;
+    return { queued: true, milestone: null };
   }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(typeof body.error === "string" ? body.error : "Couldn't save that weigh-in.");
-  return false;
+  return { queued: false, milestone: body.milestone ?? null };
 }
 
 // ── Bottom tab bar ──────────────────────────────────────────────────────────
@@ -11079,7 +11111,9 @@ function showOnboardingStep(step) {
   for (const dot of onboardingScreen.querySelectorAll(".onboarding-dot")) {
     dot.classList.toggle("onboarding-dot--active", Number(dot.dataset.step) <= step);
   }
-  onboardingNext.textContent = step === ONBOARDING_LAST_STEP ? "Start logging" : "Next";
+  const last = step === ONBOARDING_LAST_STEP;
+  onboardingNext.textContent = !last ? "Next" : firstTarget ? "Use this and start" : "Start logging";
+  document.getElementById("onboarding-own-target").hidden = !last || !firstTarget;
   onboardingSkip.hidden = step === ONBOARDING_LAST_STEP;
   onboardingBack.hidden = step === 0;
   window.scrollTo(0, 0);
@@ -11122,6 +11156,9 @@ async function saveOnboarding() {
   const age = onboardingAge.value ? Number(onboardingAge.value) : null;
   if (age) payload.ageYears = age;
   if (onboardingSex.value) payload.sex = onboardingSex.value;
+  // Asked with an answer already in it, so only worth keeping beside the
+  // figures it is used with.
+  if (weight && height && age) payload.activityLevel = document.getElementById("onboarding-activity").value;
 
   const res = await fetch("/api/auth/me", {
     method: "PATCH",
@@ -11130,7 +11167,56 @@ async function saveOnboarding() {
   });
   if (!res.ok) throw new Error("Couldn't save that — you can set it in Settings instead.");
   populateSettings(await res.json());
+  // The weight somebody starts with is the start of the line, and the only day
+  // it can be recorded is this one.
+  if (payload.weightKg) await saveWeighIn({ date: todayDateValue(), weightKg: payload.weightKg }).catch(() => {});
+  await offerFirstTarget(payload);
 }
+
+// ── A first target ──────────────────────────────────────────────────────────
+// Somebody who has just typed in their weight, height and goal was told they
+// were set and then asked by the next screen to come up with a number. Half a
+// kilo a week, never more than a quarter off what they burn, and no cut at all
+// for anyone under 18 or aiming below a healthy weight.
+const onboardingTarget = document.getElementById("onboarding-target");
+const onboardingOwnTarget = document.getElementById("onboarding-own-target");
+let firstTarget = null;
+
+async function offerFirstTarget({ weightKg, goalWeightKg, heightCm, ageYears }) {
+  firstTarget = null;
+  try {
+    const day = await (await fetch("/api/stats/today")).json();
+    const burn = Math.round(day.kcal?.reference ?? 0);
+    if (burn && day.kcal.referenceSource === "estimate" && weightKg && heightCm && ageYears) {
+      const goalBmi = (goalWeightKg ?? weightKg) / (heightCm / 100) ** 2;
+      const lose = goalWeightKg && goalWeightKg < weightKg && ageYears >= 18 && goalBmi >= 18.5;
+      const kcal = lose ? Math.max(1200, burn * 0.75, burn - 550) : burn;
+      firstTarget = { kcal: Math.round(kcal / 10) * 10, lose };
+      document.getElementById("onboarding-target-why").textContent = lose
+        ? `You burn about ${burn.toLocaleString()} a day. This is enough under that to lose weight steadily and still eat properly. It's a middle to aim for, not a limit to beat.`
+        : `That's about what you burn in a day. You can change it whenever you like.`;
+      document.getElementById("onboarding-target-kcal").textContent = firstTarget.kcal.toLocaleString();
+    }
+  } catch {
+    // No figure to offer; Today asks instead, as it always has.
+  }
+  onboardingTarget.hidden = !firstTarget;
+  document.getElementById("onboarding-set-title").textContent = firstTarget ? "Here's your target" : "You're set";
+}
+
+async function keepFirstTarget() {
+  const res = await fetch("/api/auth/me", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ dailyCalorieTarget: firstTarget.kcal, ...(firstTarget.lose ? { weeklyGoalKg: 0.5 } : {}) }),
+  });
+  if (!res.ok) throw new Error("Couldn't save that target. You can set it in Settings.");
+  populateSettings(await res.json());
+}
+onboardingOwnTarget.addEventListener("click", () => {
+  finishOnboarding();
+  openSettingsSection(settingsCalorieTarget);
+});
 
 onboardingNext.addEventListener("click", async () => {
   onboardingError.hidden = true;
@@ -11151,6 +11237,16 @@ onboardingNext.addEventListener("click", async () => {
   }
 
   if (onboardingStep === ONBOARDING_LAST_STEP) {
+    if (firstTarget) {
+      try {
+        await keepFirstTarget();
+      } catch (error) {
+        onboardingError.textContent = error.message;
+        onboardingError.hidden = false;
+        firstTarget = null;
+        return;
+      }
+    }
     finishOnboarding();
     await loadWeek();
     return;
@@ -11591,10 +11687,6 @@ const INFO_TEXT = {
   "weekly-weight":
     "The change from the previous week's last weigh-in. A week you didn't weigh in during is " +
     "left out entirely rather than shown as no change. Tap + to see each day's reading.",
-  streak:
-    "Consecutive days you finished under what you burned. A day you didn't log can't be " +
-    "claimed, so it breaks the run. The Monday your week starts and ends on counts once, " +
-    "as one day — not as two halves.",
   "weekly-recovery":
     "WHOOP's recovery score is how ready your body is that day, from heart-rate variability " +
     "and resting heart rate. Sleep is time actually asleep, not time in bed. Tap + for the days.",
@@ -11644,61 +11736,20 @@ function applyTrackerAwareSettings(trackerConnected) {
 }
 
 
-// ── Deficit streak ──────────────────────────────────────────────────────────
-// Consecutive days finishing under your burn. Counted over calendar days, so
-// the Monday a match week opens and closes on is one day, not two halves —
-// see src/deficitStreak.ts for why that distinction matters.
-const dayRangeFmt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
-
-function formatStreakRange(startDate, endDate) {
-  const start = new Date(`${startDate}T12:00:00`);
-  const end = new Date(`${endDate}T12:00:00`);
-  if (startDate === endDate) return dayRangeFmt.format(start);
-  return `${dayRangeFmt.format(start)} – ${dayRangeFmt.format(end)}`;
-}
-
-function pluralDays(n) {
-  return n === 1 ? "1 day" : `${n} days`;
-}
-
-async function loadDeficitStreak() {
+// ── Showing up ──────────────────────────────────────────────────────────────
+// This was a run of days under target, which one birthday or one forgotten
+// Tuesday put back to nought. Days turned up for can only be missed one at a
+// time.
+async function loadShowingUp() {
   try {
-    const res = await fetch("/api/stats/deficit-streak");
-    if (!res.ok) throw new Error();
-    renderDeficitStreak(await res.json());
+    const journey = await fetchJourney();
+    streakCard.hidden = journey.daysLoggedEver === 0;
+    streakCurrent.textContent = String(journey.daysLogged7);
+    streakBest.textContent = String(journey.daysLogged28);
+    streakNote.textContent = `${journey.daysLoggedEver.toLocaleString()} ${journey.daysLoggedEver === 1 ? "day" : "days"} logged in all.`;
   } catch {
     streakCard.hidden = true;
   }
-}
-
-function renderDeficitStreak(data) {
-  // Nothing judgeable yet means nothing worth showing — an empty card of
-  // dashes is worse than no card.
-  if (!data || data.judgedDays === 0) {
-    streakCard.hidden = true;
-    return;
-  }
-  streakCard.hidden = false;
-
-  streakCurrent.textContent = String(data.current);
-  streakCurrent.classList.toggle("streak-number--live", data.current > 0);
-  streakCurrentCaption.textContent =
-    data.current === 0
-      ? "current — no run going"
-      : `current, since ${formatStreakRange(data.currentStartDate, data.currentStartDate)}`;
-
-  if (!data.best) {
-    streakBest.textContent = "—";
-    streakBestCaption.textContent = "best";
-  } else {
-    streakBest.textContent = String(data.best.days);
-    streakBestCaption.textContent = `best (${formatStreakRange(data.best.startDate, data.best.endDate)})`;
-  }
-
-  // Say plainly why today isn't in the number, so a good day in progress
-  // doesn't look like it's been ignored.
-  streakNote.textContent = `Counted over ${pluralDays(data.judgedDays)} with enough data to judge. Today joins once it's finished.`;
-  streakNote.hidden = false;
 }
 
 
@@ -14365,7 +14416,6 @@ function renderMacroStats(data) {
 // half a page.
 const todayDateEl = document.getElementById("today-date");
 const todayKcalEl = document.getElementById("today-kcal");
-const todayRingFill = document.getElementById("today-ring-fill");
 const todayRemaining = document.getElementById("today-remaining");
 const todayRemainingCaption = document.getElementById("today-remaining-caption");
 const todayBurn = document.getElementById("today-burn");
@@ -14384,19 +14434,12 @@ const todaySleep = document.getElementById("today-sleep");
 const todayEntryList = document.getElementById("today-entry-list");
 const todayEntryCount = document.getElementById("today-entry-count");
 
-// Circumference of the r=52 ring in the markup. Kept as a constant rather
-// than measured, because getTotalLength() on a hidden SVG returns 0 and the
-// ring is hidden until its tab is opened.
-const TODAY_RING_CIRCUMFERENCE = 2 * Math.PI * 52;
-
-// ── The ring's motion ───────────────────────────────────────────────────────
-// Arriving at the screen sweeps the ring round from empty while the figure
-// counts up from zero, the two locked together because one rAF loop drives
-// both. Updating in place — you just logged something and are watching — gets
-// a short tween from where it was instead: replaying the full sweep every
+// ── The day's number ────────────────────────────────────────────────────────
+// Arriving at the screen counts to the figure. Updating in place — you just logged something and are watching — gets
+// a short tween from where it was instead: replaying the whole count every
 // time food is saved would put a second and a half between the tap and the
 // number, several times a day.
-const RING_INTRO_MS = 1500;
+const RING_INTRO_MS = 900;
 const RING_UPDATE_MS = 450;
 // The easing from the reference component, which is a slow-in/slow-out with a
 // long tail — it lands rather than stops.
@@ -14404,7 +14447,6 @@ const RING_EASE = [0.43, 0.13, 0.23, 0.96];
 
 let ringIntroPending = true;
 let ringShownKcal = 0;
-let ringShownPct = 0;
 let ringAnimId = null;
 
 /** cubic-bezier(x1, y1, x2, y2) as CSS defines it, solved for y at time t. */
@@ -14432,48 +14474,29 @@ function cubicBezier([x1, y1, x2, y2]) {
 
 const easeRing = cubicBezier(RING_EASE);
 
-function paintRing(kcal, pct) {
+function paintDayNumber(kcal) {
   todayKcalEl.textContent = Math.round(kcal).toLocaleString();
-  todayRingFill.style.strokeDashoffset = `${TODAY_RING_CIRCUMFERENCE * (1 - pct)}`;
 }
 
-function animateRing(toKcal, toPct) {
+/** `from` is where to start on arrival: what the day allowed, so it counts down. */
+function countTo(to, from) {
   if (ringAnimId) cancelAnimationFrame(ringAnimId);
-
   const intro = ringIntroPending;
   ringIntroPending = false;
-
-  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (reduced) {
-    ringShownKcal = toKcal;
-    ringShownPct = toPct;
-    paintRing(toKcal, toPct);
+  const start = intro ? from : ringShownKcal;
+  ringShownKcal = to;
+  if (prefersLessMotion() || start === to) {
+    paintDayNumber(to);
     return;
   }
-
-  const fromKcal = intro ? 0 : ringShownKcal;
-  const fromPct = intro ? 0 : ringShownPct;
   const duration = intro ? RING_INTRO_MS : RING_UPDATE_MS;
-
-  if (fromKcal === toKcal && fromPct === toPct) {
-    paintRing(toKcal, toPct);
-    return;
-  }
-
   const started = performance.now();
   const step = (now) => {
-    const t = Math.min(1, (now - started) / duration);
-    const e = easeRing(t);
-    paintRing(fromKcal + (toKcal - fromKcal) * e, fromPct + (toPct - fromPct) * e);
-    if (t < 1) {
-      ringAnimId = requestAnimationFrame(step);
-      return;
-    }
-    ringAnimId = null;
-    ringShownKcal = toKcal;
-    ringShownPct = toPct;
+    const t = Math.min(1, Math.max(0, (now - started) / duration));
+    paintDayNumber(start + (to - start) * easeRing(t));
+    ringAnimId = t < 1 ? requestAnimationFrame(step) : null;
   };
-  paintRing(fromKcal, fromPct);
+  paintDayNumber(start);
   ringAnimId = requestAnimationFrame(step);
 }
 
@@ -14545,21 +14568,12 @@ function renderToday(data) {
 
   const eaten = data.kcal.eaten ?? 0;
 
-  // The ring fills against whatever today is being measured by — the target
-  // if there is one, otherwise measured burn. With neither there's nothing
-  // for a proportion to be *of*, so it sits empty rather than inventing a
-  // denominator.
-  const ringBasis = data.kcal.target ?? data.kcal.measuredBurn ?? data.kcal.reference ?? null;
-  const pct = ringBasis ? Math.max(0, Math.min(1, eaten / ringBasis)) : 0;
-  todayRingFill.style.strokeDasharray = `${TODAY_RING_CIRCUMFERENCE}`;
-  todayRingFill.classList.toggle("today-ring-fill--over", Boolean(ringBasis) && eaten > ringBasis);
-  animateRing(eaten, pct);
+  renderDayHero(data, eaten);
 
   // Always what was logged, never "kcal left". The three lines are a sum now —
   // what the day is measured against, what went in, and the difference — and a
   // middle line showing the answer to the third would make the other two look
-  // like they didn't add up. What's left is the net line below, and the "what
-  // still fits" card underneath.
+  // like they didn't add up. What's left leads the card above them.
   todayRemaining.textContent = eaten.toLocaleString();
   todayRemainingCaption.textContent = viewingToday ? "logged today" : "logged";
 
@@ -14584,7 +14598,10 @@ function renderToday(data) {
   const noTarget = burn.kcal === null && burn.source === "none";
   document.getElementById("today-no-target").hidden = !noTarget;
   document.querySelector("#today-screen .today-hero").classList.toggle("today-hero--no-target", noTarget);
-  todayNet.className = burn.kcal !== null && eaten > burn.kcal ? "today-stat-value today-stat-value--over" : "today-stat-value today-stat-value--under";
+  // Green is for a finished day that went well. Being 2,200 under at breakfast
+  // isn't doing well, it's breakfast.
+  const wentWell = !viewingToday && burn.kcal !== null && eaten <= burn.kcal && !isLightDay(eaten, burn.kcal);
+  todayNet.className = `today-stat-value${burn.kcal !== null && eaten > burn.kcal ? " today-stat-value--over" : wentWell ? " today-stat-value--under" : ""}`;
 
   if (data.kcal.pendingEntries > 0) {
     const n = data.kcal.pendingEntries;
@@ -14598,11 +14615,9 @@ function renderToday(data) {
   // used to carry; they live here now, where today's numbers belong.
   renderMacroToday({ kcal: eaten, macros: data.macros.eaten, nutrients: data.nutrients });
 
-  // Only asked about today, and only about the day that is actually today —
-  // stepping back to look at last Tuesday isn't a moment to be handed a
-  // decision about next week's target.
-  if (data.isToday) loadTargetReview();
-  else targetReviewCard.hidden = true;
+  // What comes next (see loadJourney) decides whether the target card may show.
+  if (!data.isToday) targetReviewCard.hidden = true;
+  void loadJourney(data);
 
   renderKeto(data.keto ?? null);
   renderFasting(data);
@@ -14613,6 +14628,331 @@ function renderToday(data) {
   renderTodayExercise(data.exercises, viewingToday);
   renderWater(data.waterMl ?? 0);
   renderTodayNote(data.note);
+}
+
+// ── The day, as a bar ───────────────────────────────────────────────────────
+const dayBar = document.getElementById("day-bar");
+const dayBarMark = document.getElementById("day-bar-mark");
+const dayCaption = document.getElementById("day-caption");
+const dayFootText = document.getElementById("day-foot-text");
+const dayNote = document.getElementById("day-note");
+const dayDetails = document.getElementById("day-details");
+const dayDetailsToggle = document.getElementById("day-details-toggle");
+// Today's figures as last drawn, for what is said underneath them.
+let dayBasis = null;
+let dayEaten = 0;
+
+/** Mirrors isLightDay() in src/journey.ts, which carries the reasoning. */
+const LIGHT_SHARE = 0.6;
+const isLightDay = (kcal, against) => against !== null && kcal > 0 && kcal < Math.min(against * LIGHT_SHARE, 1500);
+
+/**
+ * The number is what's left, because that is the question somebody opens this
+ * with. A target first; then for a finished day the burn a tracker measured;
+ * then the estimate. Never "burned so far" for a day still going, which would
+ * have had the figure for breakfast say you were already over.
+ */
+function renderDayHero(data, eaten) {
+  const k = data.kcal;
+  const against = k.target ?? (viewingToday ? null : k.measuredBurn) ?? k.reference ?? null;
+  const basis = against === null ? null : Math.round(against);
+  dayBasis = basis;
+  dayEaten = eaten;
+  const gap = basis === null ? eaten : Math.abs(basis - eaten);
+  const over = basis !== null && eaten > basis;
+  const light = !viewingToday && isLightDay(eaten, basis);
+
+  countTo(light ? eaten : gap, basis ?? 0);
+  todayKcalEl.classList.toggle("day-number--over", over);
+  dayCaption.textContent =
+    basis === null || light ? (viewingToday ? "kcal logged today" : "kcal logged")
+    : over ? (viewingToday ? "kcal over today" : "kcal over")
+    : viewingToday ? "kcal left today" : eaten === 0 ? "kcal, nothing logged" : "kcal under";
+  dayFootText.textContent = basis === null ? "" : `${eaten.toLocaleString()} eaten of ${basis.toLocaleString()}`;
+
+  dayNote.hidden = !light;
+  if (light) dayNote.textContent = "A light day. If something's missing, it's never too late to add it.";
+  renderDayBar(data.entries ?? [], basis);
+}
+
+/**
+ * A piece for each thing eaten, as wide as its calories. Pieces are kept
+ * between draws, so logging something drops one new piece in and the rest
+ * shuffle up, rather than the whole bar being redrawn.
+ */
+function renderDayBar(entries, basis) {
+  dayBar.hidden = basis === null;
+  if (basis === null) return;
+  const eaten = entries.reduce((sum, e) => sum + (e.kcal ?? 0), 0);
+  const scale = Math.max(basis, eaten) || 1;
+  const old = new Map([...dayBar.querySelectorAll(".day-piece")].map((el) => [el.dataset.id, el]));
+  const sameDay = dayBar.dataset.date === String(currentTodayDate);
+  dayBar.dataset.date = String(currentTodayDate);
+  let at = 0;
+  let fresh = 0;
+  for (const entry of entries) {
+    if (!entry.kcal) continue;
+    const id = String(entry.id);
+    let piece = old.get(id);
+    old.delete(id);
+    if (!piece) {
+      piece = document.createElement("span");
+      piece.dataset.id = id;
+      piece.className = "day-piece day-piece--new";
+      piece.style.setProperty("--i", String(sameDay ? 0 : fresh));
+      fresh += 1;
+      piece.addEventListener("animationend", () => piece.classList.remove("day-piece--new"), { once: true });
+      dayBar.appendChild(piece);
+    }
+    piece.style.left = `${(at / scale) * 100}%`;
+    piece.style.width = `${(entry.kcal / scale) * 100}%`;
+    // The part of this piece that is past the target, if any of it is.
+    const cross = Math.max(0, Math.min(1, (basis - at) / entry.kcal));
+    piece.style.setProperty("--cross", `${(cross * 100).toFixed(1)}%`);
+    at += entry.kcal;
+  }
+  for (const piece of old.values()) piece.remove();
+  dayBarMark.hidden = eaten <= basis;
+  dayBarMark.style.left = `${(basis / scale) * 100}%`;
+}
+
+function setDayDetails(open) {
+  dayDetails.classList.toggle("day-details--open", open);
+  dayDetails.inert = !open;
+  dayDetailsToggle.setAttribute("aria-expanded", String(open));
+}
+dayDetailsToggle.addEventListener("click", () => {
+  const open = dayDetailsToggle.getAttribute("aria-expanded") !== "true";
+  haptic();
+  setDayDetails(open);
+  try { localStorage.setItem("dayDetails", open ? "1" : "0"); } catch { /* just not remembered */ }
+});
+setDayDetails((() => { try { return localStorage.getItem("dayDetails") === "1"; } catch { return false; } })());
+
+// ── The long view, and one thing to do next ─────────────────────────────────
+// See src/journey.ts for what is counted and why.
+const journeyEl = document.getElementById("journey");
+const journeyLead = document.getElementById("journey-lead");
+const journeySub = document.getElementById("journey-sub");
+const journeyDays = document.getElementById("journey-days");
+const journeyCount = document.getElementById("journey-count");
+const nextStepEl = document.getElementById("next-step");
+const nextStepGo = document.getElementById("next-step-go");
+const nextStepSkip = document.getElementById("next-step-skip");
+const WEIGH_SKIP_KEY = "weighInSkippedOn";
+let journeyRequest = 0;
+
+const dayMonth = (key) =>
+  new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" }).format(new Date(`${key}T12:00:00`));
+
+async function fetchJourney() {
+  const res = await fetch("/api/stats/journey");
+  if (!res.ok) throw new Error();
+  return res.json();
+}
+
+async function loadJourney(day) {
+  const request = (journeyRequest += 1);
+  let journey = null;
+  try {
+    if (day.isToday) journey = await fetchJourney();
+  } catch {
+    // Offline, or it failed: the day itself is already on the screen.
+  }
+  if (request !== journeyRequest) return;
+  journeyEl.hidden = !journey || (!journey.weight && journey.daysLoggedEver === 0);
+  if (!journey) {
+    nextStepEl.hidden = true;
+    return;
+  }
+  renderJourney(journey);
+  renderDayNote(journey);
+  const step = renderNextStep(journey);
+  // An invitation to eat less has no business on a day that went over, or
+  // beside a welcome back. It keeps until a day it can be thought about.
+  if (step || journey.returning || (dayBasis !== null && dayEaten > dayBasis)) targetReviewCard.hidden = true;
+  else loadTargetReview();
+}
+
+function renderJourney(journey) {
+  const { weight, lastWeek, daysLogged7 } = journey;
+  if (weight && weight.lostKg > 0) {
+    journeyLead.textContent = `${kgToDisplay(weight.lostKg)} ${weightUnit()} down`;
+    journeySub.textContent = weight.toGoal >= 1
+      ? "You reached your goal"
+      : `since ${dayMonth(weight.startDate)}${weight.toGoal ? `, ${Math.round(weight.toGoal * 100)}% there` : ""}`;
+  } else if (weight) {
+    journeyLead.textContent = `${kgToDisplay(weight.latestKg)} ${weightUnit()}`;
+    journeySub.textContent = `weighed ${dayMonth(weight.latestDate)}`;
+  } else {
+    journeyLead.textContent = `${journey.daysLoggedEver} ${journey.daysLoggedEver === 1 ? "day" : "days"} logged`;
+    journeySub.textContent = "Add your weight to see how far you've come";
+  }
+
+  const had = new Set([...journeyDays.children].filter((el) => el.classList.contains("journey-day--on")).map((el) => el.dataset.date));
+  const first = journeyDays.childElementCount === 0;
+  journeyDays.replaceChildren(...lastWeek.map(({ date, logged }) => {
+    const dot = document.createElement("span");
+    dot.className = "journey-day";
+    dot.dataset.date = date;
+    dot.classList.toggle("journey-day--on", logged);
+    // Only the day just earned moves.
+    dot.classList.toggle("journey-day--new", logged && !first && !had.has(date));
+    return dot;
+  }));
+  journeyCount.textContent = `${daysLogged7} of 7 days`;
+  journeyEl.setAttribute("aria-label", `${journeyLead.textContent}, ${journeySub.textContent}. Logged ${daysLogged7} of the last 7 days. Open Stats.`);
+}
+journeyEl.addEventListener("click", () => {
+  haptic();
+  navTo("stats");
+});
+
+/** After a big day, the week it belongs to: what is actually true, and enough. */
+function renderDayNote({ balance }) {
+  const over = dayBasis !== null && dayEaten > dayBasis;
+  dayNote.hidden = !over;
+  if (!over) return;
+  dayNote.textContent = balance && balance.kcal <= 0
+    ? `Your last ${balance.days} days are still ${Math.abs(balance.kcal).toLocaleString()} under overall. Tomorrow's a normal day.`
+    : "One day doesn't undo the others. Tomorrow's a normal day, nothing to make up.";
+}
+
+function renderNextStep(journey) {
+  const { weight } = journey;
+  let skipped = null;
+  try { skipped = localStorage.getItem(WEIGH_SKIP_KEY); } catch { /* ask again */ }
+  const askWeight = journey.weighInDue
+    && !(skipped && Date.now() - new Date(`${skipped}T00:00:00`).getTime() < 7 * 24 * 60 * 60 * 1000);
+
+  let step = null;
+  if (journey.returning) {
+    step = {
+      title: "Welcome back",
+      body: `${weight && weight.lostKg > 0
+        ? `You were ${kgToDisplay(weight.lostKg)} ${weightUnit()} down when you last weighed in, and that work still counts. `
+        : ""}There's nothing to catch up on. Just pick up from today.`,
+      go: "Log something",
+      run: () => openLogSheet(),
+      skip: journey.weighInDue ? "Weigh in" : null,
+      runSkip: () => openLogSheet({ mode: "weight", focus: true }),
+    };
+  } else if (askWeight) {
+    step = {
+      title: "Time for a weigh-in",
+      body: `Last one was ${kgToDisplay(weight.latestKg)} ${weightUnit()} on ${dayMonth(weight.latestDate)}. Whatever it says, it's one point on a line.`,
+      go: "Weigh in",
+      run: () => openLogSheet({ mode: "weight", focus: true }),
+      skip: "Not this week",
+      runSkip: () => {
+        try { localStorage.setItem(WEIGH_SKIP_KEY, todayDateKey()); } catch { /* asks again next time */ }
+        leaveRow(nextStepEl);
+      },
+    };
+  }
+
+  nextStepEl.hidden = !step;
+  if (!step) return false;
+  document.getElementById("next-step-title").textContent = step.title;
+  document.getElementById("next-step-body").textContent = step.body;
+  nextStepGo.textContent = step.go;
+  nextStepGo.onclick = () => { haptic(); step.run(); };
+  nextStepSkip.hidden = !step.skip;
+  nextStepSkip.textContent = step.skip ?? "";
+  nextStepSkip.onclick = () => { haptic(); step.runSkip(); };
+  return true;
+}
+
+function leaveRow(el) {
+  if (prefersLessMotion()) {
+    el.hidden = true;
+    return;
+  }
+  el.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-6px)" }], { duration: 180, easing: "ease-in" })
+    .finished.then(() => { el.hidden = true; }, () => { el.hidden = true; });
+}
+
+// ── A milestone ─────────────────────────────────────────────────────────────
+const milestoneEl = document.getElementById("milestone");
+
+/** Which one is the server's business (milestoneFor in src/journey.ts). */
+function showMilestone({ kind, value }) {
+  document.getElementById("milestone-title").textContent = kind === "percent"
+    ? `${value}% of you, gone`
+    : `${kgToDisplay(value)} ${weightUnit()} down`;
+  document.getElementById("milestone-body").textContent = kind === "percent"
+    ? `You've lost ${value}% of the weight you started with. That's enough to make a real difference.`
+    : "That's not luck. That's all the ordinary days adding up.";
+  const burst = milestoneEl.querySelector(".milestone-burst");
+  burst.replaceChildren(...Array.from({ length: 14 }, (_, i) => {
+    const bit = document.createElement("i");
+    bit.style.setProperty("--a", `${(i / 14) * 360}deg`);
+    bit.style.setProperty("--d", `${84 + (i % 3) * 18}px`);
+    return bit;
+  }));
+  setModalOpen(milestoneEl, true);
+  haptic([18, 60, 28]);
+  document.getElementById("milestone-close").focus({ preventScroll: true });
+}
+const closeMilestone = () => setModalOpen(milestoneEl, false);
+document.getElementById("milestone-close").addEventListener("click", closeMilestone);
+milestoneEl.addEventListener("click", (event) => { if (event.target === milestoneEl) closeMilestone(); });
+document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !milestoneEl.hidden) closeMilestone(); });
+
+// ── Roughly ─────────────────────────────────────────────────────────────────
+// The gap in a diary is rarely the meal somebody couldn't look up. It is the
+// one they couldn't face describing. A share of the day's target by meal, so a
+// "normal dinner" is a normal one for this person.
+const ROUGH_MEALS = { breakfast: 0.22, lunch: 0.3, dinner: 0.37, snack: 0.1 };
+const ROUGH_SIZES = { light: 0.65, normal: 1, big: 1.5 };
+const roughButtons = [...document.querySelectorAll("[data-rough]")];
+
+function roughMeal() {
+  const chosen = chosenMealTag();
+  if (chosen) return chosen;
+  const hour = new Date().getHours();
+  // The same hours as inferMealType() in src/mealType.ts, which files it.
+  return hour >= 4 && hour < 11 ? "breakfast" : hour >= 11 && hour < 15 ? "lunch" : hour >= 17 && hour < 22 ? "dinner" : "snack";
+}
+const roughKcal = (size) =>
+  Math.round(((currentUser?.dailyCalorieTarget ?? dayBasis ?? 2000) * ROUGH_MEALS[roughMeal()] * ROUGH_SIZES[size]) / 10) * 10;
+
+function renderRough() {
+  const meal = roughMeal();
+  document.getElementById("rough-meal").textContent = `a ${mealTagName(meal).toLowerCase()}`;
+  for (const btn of roughButtons) btn.querySelector("small").textContent = `${roughKcal(btn.dataset.rough).toLocaleString()} kcal`;
+}
+for (const btn of roughButtons) {
+  btn.addEventListener("click", async () => {
+    const size = btn.dataset.rough;
+    const meal = roughMeal();
+    const names = { light: "Light", normal: "Normal", big: "Big" };
+    formError.hidden = true;
+    for (const b of roughButtons) b.disabled = true;
+    try {
+      const res = await fetch("/api/entries/confirm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: [{ label: `${names[size]} ${mealTagName(meal).toLowerCase()} (roughly)`, kcal: roughKcal(size) }],
+          source: "manual",
+          date: loggingDate(),
+          mealType: chosenMealTag(),
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(typeof body.error === "string" ? body.error : "Couldn't save that.");
+      closeLogSheet();
+      haptic();
+      showToast("Close enough. Saved.", { actionLabel: "Undo", onAction: () => undoEntries(body.map((entry) => entry.id)) });
+      await refreshCurrentView();
+    } catch (error) {
+      formError.textContent = isNetworkFailure(error) ? "You're offline. Type it instead and it'll be saved for later." : error.message;
+      formError.hidden = false;
+    } finally {
+      for (const b of roughButtons) b.disabled = false;
+    }
+  });
 }
 
 let currentTodayDate = null;
@@ -15264,6 +15604,7 @@ function setLogMode(mode) {
   const past = mode === "food" && !viewingToday;
   logSheetTitle.textContent = past ? `Log to ${todayShortLabel || "that day"}` : "Log to today";
   if (mode === "weight") void prepareWeightForm();
+  if (mode === "food") renderRough();
 }
 
 async function prepareWeightForm() {
@@ -15374,11 +15715,12 @@ logWeightForm.addEventListener("submit", async (event) => {
   }
   logWeightSave.disabled = true;
   try {
-    const queued = await saveWeighIn({ date: todayDateValue(), weightKg: displayToKg(raw) });
+    const { queued, milestone } = await saveWeighIn({ date: todayDateValue(), weightKg: displayToKg(raw) });
     logWeightInput.value = "";
     closeLogSheet();
     haptic();
-    showToast(queued ? "Saved. It'll be logged when you're back online." : "Weight saved");
+    if (milestone) showMilestone(milestone);
+    else showToast(queued ? "Saved. It'll be logged when you're back online." : "Weight saved");
     if (!queued) {
       weighIns = [];
       await refreshCurrentView();
