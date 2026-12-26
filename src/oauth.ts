@@ -28,7 +28,9 @@ const REFRESH_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 // A refresh whose answer was lost on the way gets retried with the old token.
 const REFRESH_RETRY_MS = 60 * 1000;
 
-export const baseUrl = (): string => config.APP_BASE_URL.replace(/\/+$/, "");
+// Through URL, which lowercases the host: APP_BASE_URL may carry the brand's
+// capitals, and Claude always sends the address back without them.
+export const baseUrl = (): string => new URL(config.APP_BASE_URL).origin;
 export const resourceUrl = (): string => `${baseUrl()}/mcp`;
 
 export const hash = (value: string): string => crypto.createHash("sha256").update(value).digest("hex");
@@ -60,8 +62,11 @@ export function redirectMatches(registered: string[], asked: string): boolean {
 }
 
 /** Left out is fine; naming some other service's address is not. */
-export const resourceMatches = (resource: unknown): boolean =>
-  resource === undefined || (typeof resource === "string" && resource.replace(/\/+$/, "") === resourceUrl());
+export function resourceMatches(resource: unknown): boolean {
+  if (resource === undefined) return true;
+  if (typeof resource !== "string" || !URL.canParse(resource)) return false;
+  return new URL(resource).href.replace(/\/+$/, "") === resourceUrl();
+}
 
 export async function registerClient(name: string, redirectUris: string[]): Promise<{ id: string; createdAt: Date }> {
   await sweep();

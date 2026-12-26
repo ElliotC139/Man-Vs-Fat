@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { auth as authorize, type OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 /**
@@ -34,11 +35,13 @@ const freePort = () =>
 
 beforeAll(async () => {
   const port = await freePort();
-  base = `http://127.0.0.1:${port}`;
+  base = `http://localhost:${port}`;
   Object.assign(process.env, {
     DATABASE_URL: `file:${path.join(dir, "test.db")}`,
     PORT: String(port),
-    APP_BASE_URL: base,
+    // As somebody typed it into the deployment's settings: with the brand's
+    // capitals. Every client lowercases a host, so ours must too.
+    APP_BASE_URL: `http://LocalHost:${port}/`,
     TIMEZONE: "Europe/London",
     ANTHROPIC_API_KEY: "unused",
   });
@@ -138,6 +141,32 @@ async function client(token: string) {
 }
 
 describe("getting in", () => {
+  it("connects through the MCP SDK's own sign-in, start to finish", async () => {
+    let info: any, tokens: any, verifier = "", sentTo: URL | undefined;
+    const provider: OAuthClientProvider = {
+      redirectUrl: CALLBACK,
+      clientMetadata: { client_name: "Claude", redirect_uris: [CALLBACK], token_endpoint_auth_method: "none" },
+      state: () => "xyz",
+      clientInformation: () => info,
+      saveClientInformation: (value) => { info = value; },
+      tokens: () => tokens,
+      saveTokens: (value) => { tokens = value; },
+      redirectToAuthorization: (url) => { sentTo = url; },
+      saveCodeVerifier: (value) => { verifier = value; },
+      codeVerifier: () => verifier,
+    };
+    expect(await authorize(provider, { serverUrl: `${base}/mcp` })).toBe("REDIRECT");
+    const res = await form("/oauth/authorize", { ...Object.fromEntries(sentTo!.searchParams), decision: "allow" }, {
+      Cookie: await cookie(alice), "Sec-Fetch-Site": "same-origin",
+    });
+    const back = new URL(res.headers.get("location")!);
+    expect(back.searchParams.get("error")).toBeNull();
+    expect(await authorize(provider, {
+      serverUrl: `${base}/mcp`, authorizationCode: back.searchParams.get("code")!,
+    })).toBe("AUTHORIZED");
+    expect((await (await client(tokens.access_token)).call("get_day")).isError).toBe(false);
+  });
+
   it("points an unknown caller at the sign-in, and the sign-in at the rest", async () => {
     const res = await fetch(`${base}/mcp`, { method: "POST" });
     expect(res.status).toBe(401);
