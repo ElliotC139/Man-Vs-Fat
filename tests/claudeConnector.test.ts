@@ -53,6 +53,7 @@ beforeAll(async () => {
   const cookieParser = (await import("cookie-parser")).default;
   const { oauthRouter, connectionsRouter } = await import("../src/routes/oauth");
   const { mcpRouter } = await import("../src/routes/mcp");
+  const { authRouter } = await import("../src/routes/auth");
   const { entriesRouter } = await import("../src/routes/entries");
   const { exercisesRouter } = await import("../src/routes/exercises");
   const { weighInsRouter } = await import("../src/routes/weighIns");
@@ -61,6 +62,7 @@ beforeAll(async () => {
   const { matchWeeksRouter } = await import("../src/routes/matchWeeks");
   const app = express();
   app.use(express.json(), express.urlencoded({ extended: true }), cookieParser());
+  app.use("/api/auth", authRouter);
   app.use("/api/entries", entriesRouter);
   app.use("/api/exercises", exercisesRouter);
   app.use("/api/weigh-ins", weighInsRouter);
@@ -323,6 +325,42 @@ describe("using a diary", () => {
     expect(await call("log_food", { date: "2999-01-01", items: [{ food: "x", kcal: 1, guessed: false }] })).toMatchObject({ isError: true });
     expect((await call("log_food", { date: "2026-02-31", items: [{ food: "x", kcal: 1, guessed: false }] })).isError).toBe(true);
     expect((await call("log_food", { items: [{ food: "x", kcal: -5, guessed: false }] })).isError).toBe(true);
+  });
+
+  it("changes targets, one at a time, and says what they were", async () => {
+    const { id } = await prisma.user.create({
+      data: { username: "cat", email: "cat@example.com", dailyCalorieTarget: 2000, carbsTargetG: 999, proteinOp: "min" },
+    });
+    const { call } = await client((await connect(id)).access_token);
+    const change = async (args: Record<string, unknown>) => (await call("change_targets", args)).data;
+
+    const first = await change({ daily_kcal: 2100, goal_weight_kg: 110, lose_kg_per_week: 0.5 });
+    expect(first.before).toMatchObject({ daily_kcal: 2000, goal_weight_kg: null });
+    expect(first.now).toMatchObject({ daily_kcal: 2100, goal_weight_kg: 110, lose_kg_per_week: 0.5, protein: null });
+    // The profile behind it holds an address Claude is promised never to see.
+    expect(JSON.stringify([first, (await call("get_targets")).data])).not.toContain("cat@");
+
+    // Old carbs and an old "at least", from before macros were off, stay gone.
+    expect((await change({ protein: { grams: 160 } })).now).toMatchObject({ protein: { grams: 160, aim: "about" }, carbs: null });
+    await change({ protein: { grams: 160, aim: "at_least" }, fat: { grams: 70, aim: "at_most" } });
+    expect((await change({ protein: { grams: 170 } })).now)
+      .toMatchObject({ daily_kcal: 2100, protein: { grams: 170, aim: "at_least" }, fat: { grams: 70, aim: "at_most" } });
+    expect((await change({ fibre: { grams: 30 }, salt: { grams: 5.5 } })).now)
+      .toMatchObject({ fibre: { grams: 30, aim: "at_least" }, salt: { grams: 5.5, aim: "at_most" } });
+
+    const split = (await change({ macro_percent: { protein: 30, carbs: 40, fat: 30 } })).now;
+    expect(split).toMatchObject({ macro_percent: { protein: 30, carbs: 40, fat: 30 }, protein: { grams: 158 } });
+    // Shares of nothing.
+    expect(await call("change_targets", { daily_kcal: null })).toMatchObject({ isError: true });
+    expect((await change({ protein: { grams: 150 } })).now).toMatchObject({ protein: { grams: 150 }, fat: null });
+    expect((await change({ protein: null })).now.protein).toBeNull();
+    expect((await prisma.user.findUnique({ where: { id } }))!.macroMode).toBeNull();
+    expect((await change({ daily_kcal: null })).now).toMatchObject({ daily_kcal: null, goal_weight_kg: 110 });
+
+    for (const bad of [{}, { daily_kcal: 300 }, { macros_off: true, fat: { grams: 50 } }, { macro_percent: { protein: 50, carbs: 40, fat: 30 } }]) {
+      expect((await call("change_targets", bad)).isError, JSON.stringify(bad)).toBe(true);
+    }
+    expect((await prisma.user.findUnique({ where: { id: alice } }))!.dailyCalorieTarget).toBe(2000);
   });
 
   it("exports the week as a PDF, with a link that opens and one that doesn't", async () => {

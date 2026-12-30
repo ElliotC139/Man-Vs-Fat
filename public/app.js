@@ -3799,7 +3799,31 @@ async function handleGoogleCredential(response) {
   }
 }
 
+/**
+ * Picks up a profile changed somewhere else: Claude, or another device.
+ *
+ * Save sends the whole form, so one filled in before the change would put the
+ * old target straight back. Anything half typed is left alone.
+ */
+async function freshenProfile() {
+  const before = currentUser;
+  if (!before || settingsBaseline === null || settingsSave.disabled) return;
+  const res = await fetch("/api/auth/me").catch(() => null);
+  if (!res?.ok) return;
+  const user = await res.json();
+  // Saved, signed out or typed in while that was on its way.
+  if (currentUser !== before || settingsSave.disabled || settingsSnapshot() !== settingsBaseline) return;
+  if (JSON.stringify(user) === JSON.stringify(before)) return;
+  populateSettings(user);
+  if (currentTab === "today") loadToday();
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) freshenProfile();
+});
+
 function loadSettingsScreen() {
+  freshenProfile();
   loadClaudeConnections();
   buildSettingsNav();
   refreshPushUi();

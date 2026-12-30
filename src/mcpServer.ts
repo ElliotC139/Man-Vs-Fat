@@ -10,6 +10,9 @@ import { bufferMultiplier, resolveBuffer } from "./kcalBuffer";
 import { localDayKey } from "./matchWeek";
 import { MEAL_TYPES } from "./mealType";
 import { recordError } from "./errorLog";
+import type { MacroTargetSet } from "./macros";
+import type { NutrientTargetSet } from "./nutrients";
+import { MIN_TARGET_KCAL } from "./targetReview";
 
 /**
  * What Claude can do with a diary.
@@ -25,7 +28,8 @@ const INSTRUCTIONS = `QuicKcals is a food diary. This connection reads and write
 Logging food: look for it with find_food first, because a figure from their own diary or a published label beats an estimate. Otherwise estimate it yourself. Say what you're logging and the figures, and log what they told you they ate, not what they are only thinking about. If they asked you to log it, that is the go-ahead; don't ask again unless something important is unclear.
 Repeat back the figures the tool returns, which can be higher than the ones you sent: see log_food.
 Dates are the person's local days, YYYY-MM-DD. Leave the date out for today. Weights are in kilograms, energy in kcal.
-Report what the diary shows plainly. A day over target is a result, not a failure.`;
+Report what the diary shows plainly. A day over target is a result, not a failure.
+Targets are theirs to set. Change one only when they ask for that change, and never suggest a lower one because of a big day.`;
 
 const text = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }] });
 
@@ -68,6 +72,33 @@ const foodRow = (e: Row) => ({
   meal: e.mealType, date: day(e.timestamp), time: time.format(new Date(e.timestamp)),
   protein_g: e.proteinG, carbs_g: e.carbsG, fat_g: e.fatG,
 });
+
+/** The part of the profile that is about targets. The rest, the email included, stays here. */
+interface Profile {
+  dailyCalorieTarget: number | null; goalWeightKg: number | null; weeklyGoalKg: number | null;
+  macroMode: string | null; macroTargets: { targets: MacroTargetSet } | null;
+  proteinPct: number | null; carbsPct: number | null; fatPct: number | null;
+  carbMode: string; nutrientTargets: NutrientTargetSet;
+}
+const AIMS = { at_least: "min", at_most: "max", about: "eq" } as const;
+const aimName = { min: "at_least", max: "at_most", eq: "about" } as const;
+const aimed = (t: { grams: number; op: keyof typeof aimName } | null | undefined) => (t ? { grams: t.grams, aim: aimName[t.op] } : null);
+const targetsOf = (p: Profile) => {
+  const macros = p.macroTargets?.targets;
+  return {
+    daily_kcal: p.dailyCalorieTarget, goal_weight_kg: p.goalWeightKg, lose_kg_per_week: p.weeklyGoalKg,
+    protein: aimed(macros?.protein), carbs: aimed(macros?.carbs), fat: aimed(macros?.fat),
+    ...(p.macroMode === "percent" ? { macro_percent: { protein: p.proteinPct, carbs: p.carbsPct, fat: p.fatPct } } : {}),
+    ...(p.carbMode === "net" ? { carbs_count_as: "net, so fibre is taken off" } : {}),
+    fibre: aimed(p.nutrientTargets.fibre), sugar: aimed(p.nutrientTargets.sugar),
+    saturated_fat: aimed(p.nutrientTargets.satFat), salt: aimed(p.nutrientTargets.salt),
+  };
+};
+const gramTarget = (max: number, whole = true) => z.object({
+  grams: whole ? z.number().int().min(1).max(max) : z.number().min(0.1).max(max),
+  aim: z.enum(["at_least", "at_most", "about"]).optional().describe("Leave out to keep how it is read now"),
+}).nullable().optional();
+const percent = z.number().int().min(0).max(100);
 const exerciseRow = (e: ExerciseRow) => ({
   id: e.id, exercise: e.description, kcal_burned: e.kcalBurned, date: day(e.timestamp), time: time.format(new Date(e.timestamp)),
 });
@@ -311,6 +342,72 @@ export function buildMcpServer(userId: number): McpServer {
     notFuture(date);
     const saved = await api("POST", "/api/days/water", { deltaMl: ml, date });
     return { date: saved.date, total_ml: saved.ml };
+  });
+
+  tool("get_targets", {
+    title: "See targets",
+    description: "What the person is aiming for: daily calories, goal weight, weekly rate of loss, macros, fibre, sugar, saturated fat and salt. Null means not set.",
+    inputSchema: {},
+    annotations: reads,
+  }, async () => targetsOf(await api<Profile>("GET", "/api/auth/me")));
+
+  tool("change_targets", {
+    title: "Change targets",
+    description: "Set or clear what the person is aiming for. Only when they ask for it; send only what changes, and null to clear one. "
+      + `Tell them what each figure was and what it is now. If they ask you to suggest a calorie target, work from get_progress and don't suggest under ${MIN_TARGET_KCAL}. `
+      + "Changing one leaves the others alone: a new goal weight or weekly rate doesn't move the calories. "
+      + "Protein, carbs and fat are set in grams, or all three as shares of the calorie target with macro_percent. One replaces the other.",
+    inputSchema: {
+      daily_kcal: z.number().int().min(800).max(8000).nullable().optional(),
+      goal_weight_kg: z.number().min(30).max(700).nullable().optional(),
+      lose_kg_per_week: z.number().min(0.1).max(1.5).nullable().optional(),
+      protein: gramTarget(600), carbs: gramTarget(1200), fat: gramTarget(500),
+      macro_percent: z.object({ protein: percent, carbs: percent, fat: percent }).optional().describe("Must add up to 100, and needs a calorie target"),
+      macros_off: z.literal(true).optional().describe("Stop tracking protein, carbs and fat"),
+      fibre: gramTarget(200), sugar: gramTarget(600), saturated_fat: gramTarget(300), salt: gramTarget(50, false),
+    },
+    annotations: changes,
+  }, async (a) => {
+    const now = await api<Profile>("GET", "/api/auth/me");
+    const patch: Record<string, unknown> = {
+      dailyCalorieTarget: a.daily_kcal, goalWeightKg: a.goal_weight_kg, weeklyGoalKg: a.lose_kg_per_week,
+    };
+    const set = (column: string, target: { grams: number; aim?: keyof typeof AIMS } | null | undefined) => {
+      if (target === undefined) return;
+      patch[`${column}TargetG`] = target?.grams ?? null;
+      if (target?.aim) patch[`${column}Op`] = AIMS[target.aim];
+    };
+    set("fibre", a.fibre);
+    set("sugar", a.sugar);
+    set("satFat", a.saturated_fat);
+    set("salt", a.salt);
+
+    const macros = { protein: a.protein, carbs: a.carbs, fat: a.fat };
+    const inGrams = Object.values(macros).some((m) => m !== undefined);
+    if ([inGrams, a.macro_percent, a.macros_off].filter(Boolean).length > 1) {
+      throw new ApiError(400, "Set macros in grams, as percentages, or off: one of the three.");
+    }
+    if (a.macros_off) patch.macroMode = null;
+    else if (a.macro_percent) {
+      const { protein, carbs, fat } = a.macro_percent;
+      Object.assign(patch, { macroMode: "percent", proteinPct: protein, carbsPct: carbs, fatPct: fat });
+    } else if (inGrams) {
+      // Coming from percentages or from off, a gram figure nobody mentioned is
+      // one left over from long ago, and it mustn't come back by itself.
+      const fresh = now.macroMode !== "grams";
+      let tracked = false;
+      for (const key of ["protein", "carbs", "fat"] as const) {
+        const target = macros[key];
+        set(key, target === undefined && fresh ? null : target);
+        if (target && fresh && !target.aim) patch[`${key}Op`] = "eq";
+        tracked ||= Boolean(target) || (target === undefined && !fresh && Boolean(now.macroTargets?.targets[key]));
+      }
+      patch.macroMode = tracked ? "grams" : null;
+    }
+    if (Object.values(patch).every((value) => value === undefined)) throw new ApiError(400, "Say which target to change, and to what.");
+
+    const saved = await api<Profile>("PATCH", "/api/auth/me", patch);
+    return { before: targetsOf(now), now: targetsOf(saved) };
   });
 
   tool("delete_entry", {
