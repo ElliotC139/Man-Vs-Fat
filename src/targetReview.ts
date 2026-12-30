@@ -49,7 +49,7 @@ export const MIN_MEANINGFUL_CHANGE_KCAL = 75;
  * settings screen. An adaptive estimate that has gone wrong should not be able
  * to propose starving.
  */
-const MIN_TARGET_KCAL = 1200;
+export const MIN_TARGET_KCAL = 1200;
 
 /** Used when no weekly goal is set, matching the settings screen's default. */
 const DEFAULT_WEEKLY_GOAL_KG = 0.5;

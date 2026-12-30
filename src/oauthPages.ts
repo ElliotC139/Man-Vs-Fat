@@ -75,7 +75,8 @@ function consentPage(page: AuthorizePage & { username: string }): string {
 <ul>
 <li>Read your food, exercise, water, notes, weight and targets, plus sleep and recovery if you use WHOOP</li>
 <li>Add to your diary, and change or delete what's in it</li>
-<li class="no">Not see your password or email, or change your account</li>
+<li>Change your targets, such as calories, macros and goal weight</li>
+<li class="no">Not see your password or email, or change anything else about your account</li>
 </ul>
 ${page.onThisComputer ? `<p class="warn">This came from a program on this computer. Only allow it if you just started connecting one.</p>` : ""}
 <form method="post" action="/oauth/authorize">${hidden}
